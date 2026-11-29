@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import CourseCard from "./CourseCard";
 import { useAccountContext } from "../account/AccountContext";
 import * as client from "../courses/client";
-import * as enrollments from "../enrollments/client";
 import {
   emptyCourse,
   useCoursesStore,
@@ -71,11 +70,17 @@ export default function Dashboard() {
     }
   };
   const onToggleEnrollment = async (courseId: string) => {
+    if (!currentUser) return;
+
     try {
       setError("");
-      if (enrolledIds.includes(courseId))
-        await enrollments.unenrollFromCourse("current", courseId);
-      else await enrollments.enrollIntoCourse("current", courseId);
+
+      if (enrolledIds.includes(courseId)) {
+        await client.unenrollFromCourse(currentUser._id, courseId);
+      } else {
+        await client.enrollIntoCourse(currentUser._id, courseId);
+      }
+
       await loadCourses();
     } catch {
       setError("Unable to change enrollment");

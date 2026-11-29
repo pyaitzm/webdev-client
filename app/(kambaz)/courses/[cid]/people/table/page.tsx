@@ -9,6 +9,7 @@ import {
 } from "../../../../account/AccountContext";
 import * as users from "../../../../users/client";
 import * as enrollments from "../../../../enrollments/client";
+import * as client from "../../../client";
 import PeopleTableComponent from "../Table";
 
 export default function PeopleTable() {
@@ -32,7 +33,7 @@ function PeopleForCourse({ courseId }: { courseId: string }) {
       setPending(false);
       return;
     }
-    users
+    client
       .findUsersForCourse(courseId)
       .then((data) => {
         if (active) setEnrolled(data);
@@ -76,7 +77,7 @@ function PeopleForCourse({ courseId }: { courseId: string }) {
           password: password || currentUser.password,
         });
       }
-      setEnrolled(await users.findUsersForCourse(courseId));
+      setEnrolled(await client.findUsersForCourse(courseId));
       reset();
     } catch {
       setError(
@@ -106,7 +107,7 @@ function PeopleForCourse({ courseId }: { courseId: string }) {
   const fetchUsers = async () => {
     try {
       setError("");
-      setEnrolled(await users.findUsersForCourse(courseId));
+      setEnrolled(await client.findUsersForCourse(courseId));
     } catch {
       setError("Unable to load people");
     }
