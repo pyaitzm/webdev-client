@@ -25,7 +25,13 @@ function ProfileForm({ user }: { user: User }) {
   const router = useRouter();
 
   const updateProfile = async () => {
-    const user = await client.updateUser(profile);
+    const updates = { ...profile };
+
+    if (!updates.password) {
+      delete updates.password;
+    }
+
+    const user = await client.updateUser(updates);
     setCurrentUser(user);
     setProfile(user);
   };
@@ -52,7 +58,7 @@ function ProfileForm({ user }: { user: User }) {
         className="wd-password"
         placeholder="password"
         type="password"
-        value={profile.password}
+        value={profile.password ?? ""}
         onChange={(e) => setProfile({ ...profile, password: e.target.value })}
       />
       <br />

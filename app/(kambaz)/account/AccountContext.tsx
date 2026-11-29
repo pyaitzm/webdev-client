@@ -5,7 +5,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 export type User = {
   _id: string;
   username: string;
-  password: string;
+  password?: string;
   firstName: string;
   lastName: string;
   email: string;
