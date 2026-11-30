@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { useEffect } from "react";
 import { useAccountContext } from "../../../../../account/AccountContext";
 import { useCoursesStore } from "../../../../../store/coursesStore";
 import ManageClass from "../../member-b/ManageClass";
@@ -29,6 +30,10 @@ export default function ManageFoldersPage() {
   const course = courses.find((item) => item._id === courseId);
   const user = toPazzaUser(currentUser);
   const folders = usePazzaStore((state) => state.folders);
+  const ensureCourseFolders = usePazzaStore((state) => state.ensureCourseFolders);
+  useEffect(() => {
+    if (courseId) ensureCourseFolders(courseId);
+  }, [courseId, ensureCourseFolders]);
 
   if (!course) {
     return (
