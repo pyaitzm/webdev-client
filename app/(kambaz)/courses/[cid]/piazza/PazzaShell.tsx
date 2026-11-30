@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import { useAccountContext } from "../../../account/AccountContext";
 import { useCoursesStore } from "../../../store/coursesStore";
-import { useEnrollmentsStore } from "../../../store/enrollmentsStore";
 import {
   canModifyPost,
   canViewPost,
@@ -27,7 +26,9 @@ const PostListSidebar = dynamic(() => import("./PostListSidebar"), {
 import NewPostForm from "./NewPostForm";
 import PostView from "./PostView";
 import ClassAtAGlance from "./ClassAtAGlance";
+import * as coursesClient from "../../client";
 import usersJson from "../../../database/users.json";
+import enrollmentsJson from "../../../database/enrollments.json";
 
 type Screen = "glance" | "new" | "post" | "edit";
 
@@ -42,7 +43,6 @@ function CoursePazzaShell({ cid }: { cid: string }) {
     state.courses.find((item) => item._id === cid),
   );
   const { currentUser } = useAccountContext();
-  const enrollments = useEnrollmentsStore((state) => state.enrollments);
   const posts = usePazzaPostsStore((state) => state.posts);
   const addPost = usePazzaPostsStore((state) => state.addPost);
   const openPost = usePazzaPostsStore((state) => state.openPost);
@@ -56,6 +56,34 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [newPostFolderIds, setNewPostFolderIds] = useState<string[]>([]);
+  const [serverUsers, setServerUsers] = useState<PazzaUser[]>([]);
+  const [usersError, setUsersError] = useState("");
+  const ensureCourseFolders = usePazzaStore((state) => state.ensureCourseFolders);
+
+  useEffect(() => {
+    ensureCourseFolders(cid);
+  }, [cid, ensureCourseFolders]);
+
+  useEffect(() => {
+    let active = true;
+    setServerUsers([]);
+    setUsersError("");
+    if (currentUser) {
+      void coursesClient.findUsersForCourse(cid).then((users) => {
+        if (active) {
+          setServerUsers(users.map((user) => ({
+            _id: user._id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            role: user.role as PazzaUser["role"],
+          })));
+        }
+      }).catch(() => {
+        if (active) setUsersError("Unable to load enrolled users.");
+      });
+    }
+    return () => { active = false; };
+  }, [cid, currentUser]);
 
   if (!course) return <p>Course not found.</p>;
 
@@ -70,20 +98,20 @@ function CoursePazzaShell({ cid }: { cid: string }) {
     : null;
   const pazzaCourse = { _id: course._id, name: course.name };
   const folders = sharedFolders.filter((folder) => folder.courseId === cid);
-  // Match recipient options to the enrolled users of the current course.
-  const enrolledIds = new Set(
-    enrollments
-      .filter((entry) => entry.course === cid)
-      .map((entry) => entry.user),
-  );
-  const courseUsers: PazzaUser[] = usersJson
-    .filter((user) => enrolledIds.has(user._id))
+  // Use enrolled users from MongoDB when signed in. For the existing
+  // signed-out preview, retain only the original course fixtures.
+  const guestIds = new Set(enrollmentsJson
+    .filter((entry) => entry.course === cid)
+    .map((entry) => entry.user));
+  const guestUsers: PazzaUser[] = usersJson
+    .filter((user) => guestIds.has(user._id))
     .map((user) => ({
       _id: user._id,
       firstName: user.firstName,
       lastName: user.lastName,
       role: user.role as PazzaUser["role"],
     }));
+  const courseUsers = currentUser ? serverUsers : guestUsers;
   const authorizedPosts = posts.filter((post) =>
     canViewPost(post, pazzaUser, cid),
   );
@@ -189,6 +217,7 @@ function CoursePazzaShell({ cid }: { cid: string }) {
           }}
         />
         <main className="min-w-0 flex-1 p-5">
+          {usersError && <p role="alert" className="mb-3 text-sm text-red-700">{usersError}</p>}
           {screen === "glance" && <ClassAtAGlance {...glanceData} />}
           {(screen === "new" || editingPost) && (
             <NewPostForm
