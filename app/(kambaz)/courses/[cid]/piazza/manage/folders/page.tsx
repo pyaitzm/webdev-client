@@ -2,9 +2,8 @@
 
 import { useParams } from "next/navigation";
 import { useAccountContext } from "../../../../../account/AccountContext";
-import { useCoursesStore } from "../../../../../store/coursesStore";
 import ManageClass from "../../member-b/ManageClass";
-import { usePazzaStore } from "../../member-b/pazzaStore";
+import { useBoard } from "../../shared/BoardProvider";
 import type { PazzaUser } from "../../shared/types";
 
 /** Use the existing Kambaz account, without exposing its password to Pazza. */
@@ -20,15 +19,15 @@ function toPazzaUser(
   };
 }
 
-/** Instructor-only class administration; data is temporary until persistence is added. */
+/** Manage folders for the currently enrolled instructor. */
 export default function ManageFoldersPage() {
   const params = useParams();
   const courseId = typeof params.cid === "string" ? params.cid : "";
-  const courses = useCoursesStore((state) => state.courses);
   const { currentUser } = useAccountContext();
-  const course = courses.find((item) => item._id === courseId);
+  const {
+    board: { course, folders },
+  } = useBoard();
   const user = toPazzaUser(currentUser);
-  const folders = usePazzaStore((state) => state.folders);
 
   if (!course) {
     return (

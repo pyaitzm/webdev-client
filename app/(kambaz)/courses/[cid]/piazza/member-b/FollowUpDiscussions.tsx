@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FollowUpDiscussionsProps } from "../shared/componentContracts";
 import type { PazzaDiscussion, PazzaReply, PazzaUser } from "../shared/types";
-import { usePazzaStore } from "./pazzaStore";
+import { useBoard } from "../shared/BoardProvider";
 
 const nameFor = (id: string, users: PazzaUser[]) => {
   const user = users.find((candidate) => candidate._id === id);
@@ -14,7 +14,6 @@ const canModerate = (user: PazzaUser | null) =>
 
 type Props = FollowUpDiscussionsProps & { users?: PazzaUser[] };
 
-/** UI-only recursive discussion/reply surface for integration into A's PostView. */
 export default function FollowUpDiscussions({
   course,
   post,
@@ -24,13 +23,11 @@ export default function FollowUpDiscussions({
   users = [],
   onDiscussionsChanged,
 }: Props) {
-  const updateDiscussions = usePazzaStore((s) => s.setDiscussions);
-  const deleteReply = usePazzaStore((state) => state.deleteReply);
-  const updateReplies = usePazzaStore((s) => s.setReplies);
+  const { saveRecords, mutate } = useBoard();
   const setDiscussionItems = (items: PazzaDiscussion[]) =>
-    updateDiscussions(course._id, post._id, items);
+    saveRecords("discussions", discussionItems, items);
   const setReplyItems = (items: PazzaReply[]) =>
-    updateReplies(course._id, post._id, items);
+    saveRecords("replies", replyItems, items);
   const [newDiscussion, setNewDiscussion] = useState("");
   const [replyTarget, setReplyTarget] = useState<{
     discussionId: string;
@@ -62,22 +59,25 @@ export default function FollowUpDiscussions({
     Boolean(
       currentUser && (authorId === currentUser._id || canModerate(currentUser)),
     );
-  const addDiscussion = () => {
+  const addDiscussion = async () => {
     if (!currentUser || !newDiscussion.trim()) return;
     const now = new Date().toISOString();
-    setDiscussionItems([
-      ...discussionItems,
-      {
-        _id: `discussion-${crypto.randomUUID()}`,
-        courseId: course._id,
-        postId: post._id,
-        authorId: currentUser._id,
-        content: newDiscussion.trim(),
-        resolved: false,
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]);
+    if (
+      !(await setDiscussionItems([
+        ...discussionItems,
+        {
+          _id: `discussion-${crypto.randomUUID()}`,
+          courseId: course._id,
+          postId: post._id,
+          authorId: currentUser._id,
+          content: newDiscussion.trim(),
+          resolved: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]))
+    )
+      return;
     setNewDiscussion("");
     changed();
   };
@@ -92,22 +92,25 @@ export default function FollowUpDiscussions({
       ))
       ? replyTarget
       : null;
-  const addReply = () => {
+  const addReply = async () => {
     if (!currentUser || !activeReplyTarget || !replyDraft.trim()) return;
     const now = new Date().toISOString();
-    setReplyItems([
-      ...replyItems,
-      {
-        _id: `reply-${crypto.randomUUID()}`,
-        courseId: course._id,
-        discussionId: activeReplyTarget.discussionId,
-        parentReplyId: activeReplyTarget.parentReplyId,
-        authorId: currentUser._id,
-        content: replyDraft.trim(),
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]);
+    if (
+      !(await setReplyItems([
+        ...replyItems,
+        {
+          _id: `reply-${crypto.randomUUID()}`,
+          courseId: course._id,
+          discussionId: activeReplyTarget.discussionId,
+          parentReplyId: activeReplyTarget.parentReplyId,
+          authorId: currentUser._id,
+          content: replyDraft.trim(),
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]))
+    )
+      return;
     setReplyDraft("");
     setReplyTarget(null);
     changed();
@@ -144,20 +147,23 @@ export default function FollowUpDiscussions({
             <button
               type="button"
               className="mt-2 rounded bg-red-700 px-3 py-1 text-sm text-white"
-              onClick={() => {
+              onClick={async () => {
                 const content = editingDraft.trim();
                 if (!content) return;
-                setReplyItems(
-                  replyItems.map((item) =>
-                    item._id === reply._id
-                      ? {
-                          ...item,
-                          content,
-                          updatedAt: new Date().toISOString(),
-                        }
-                      : item,
-                  ),
-                );
+                if (
+                  !(await setReplyItems(
+                    replyItems.map((item) =>
+                      item._id === reply._id
+                        ? {
+                            ...item,
+                            content,
+                            updatedAt: new Date().toISOString(),
+                          }
+                        : item,
+                    ),
+                  ))
+                )
+                  return;
                 setEditingReplyId(null);
                 changed();
               }}
@@ -203,8 +209,8 @@ export default function FollowUpDiscussions({
             <button
               type="button"
               className="ms-3 mt-1 text-sm text-red-700 underline"
-              onClick={() => {
-                deleteReply(course._id, discussionId, reply._id);
+              onClick={async () => {
+                if (!(await mutate("replies", "delete", reply._id))) return;
                 changed();
               }}
             >
@@ -263,20 +269,23 @@ export default function FollowUpDiscussions({
                   <button
                     type="button"
                     className="mt-2 rounded bg-red-700 px-3 py-1 text-sm text-white"
-                    onClick={() => {
+                    onClick={async () => {
                       const content = editingDraft.trim();
                       if (!content) return;
-                      setDiscussionItems(
-                        discussionItems.map((item) =>
-                          item._id === discussion._id
-                            ? {
-                                ...item,
-                                content,
-                                updatedAt: new Date().toISOString(),
-                              }
-                            : item,
-                        ),
-                      );
+                      if (
+                        !(await setDiscussionItems(
+                          discussionItems.map((item) =>
+                            item._id === discussion._id
+                              ? {
+                                  ...item,
+                                  content,
+                                  updatedAt: new Date().toISOString(),
+                                }
+                              : item,
+                          ),
+                        ))
+                      )
+                        return;
                       setEditingDiscussionId(null);
                       changed();
                     }}
@@ -327,18 +336,21 @@ export default function FollowUpDiscussions({
                     <button
                       type="button"
                       className="underline"
-                      onClick={() => {
-                        setDiscussionItems(
-                          discussionItems.map((item) =>
-                            item._id === discussion._id
-                              ? {
-                                  ...item,
-                                  resolved: !item.resolved,
-                                  updatedAt: new Date().toISOString(),
-                                }
-                              : item,
-                          ),
-                        );
+                      onClick={async () => {
+                        if (
+                          !(await setDiscussionItems(
+                            discussionItems.map((item) =>
+                              item._id === discussion._id
+                                ? {
+                                    ...item,
+                                    resolved: !item.resolved,
+                                    updatedAt: new Date().toISOString(),
+                                  }
+                                : item,
+                            ),
+                          ))
+                        )
+                          return;
                         changed();
                       }}
                     >
@@ -349,12 +361,15 @@ export default function FollowUpDiscussions({
                     <button
                       type="button"
                       className="underline"
-                      onClick={() => {
-                        setDiscussionItems(
-                          discussionItems.filter(
-                            (item) => item._id !== discussion._id,
-                          ),
-                        );
+                      onClick={async () => {
+                        if (
+                          !(await setDiscussionItems(
+                            discussionItems.filter(
+                              (item) => item._id !== discussion._id,
+                            ),
+                          ))
+                        )
+                          return;
                         changed();
                       }}
                     >

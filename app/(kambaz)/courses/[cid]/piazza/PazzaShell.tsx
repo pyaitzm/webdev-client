@@ -4,13 +4,7 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import { useAccountContext } from "../../../account/AccountContext";
-import { useCoursesStore } from "../../../store/coursesStore";
-import { useEnrollmentsStore } from "../../../store/enrollmentsStore";
-import {
-  canModifyPost,
-  canViewPost,
-  usePazzaPostsStore,
-} from "./store/postsStore";
+import { canModifyPost, canViewPost } from "./store/postsStore";
 import type { PazzaPost, PazzaUser } from "./shared/types";
 import type {
   AnswersProps,
@@ -19,7 +13,7 @@ import type {
 } from "./shared/componentContracts";
 import PazzaNavigationBar from "./PazzaNavigationBar";
 import FolderFilters from "./FolderFilters";
-import { usePazzaStore } from "./member-b/pazzaStore";
+import { useBoard } from "./shared/BoardProvider";
 // Date labels depend on the browser timezone. Avoid hydration mismatches.
 const PostListSidebar = dynamic(() => import("./PostListSidebar"), {
   ssr: false,
@@ -27,7 +21,6 @@ const PostListSidebar = dynamic(() => import("./PostListSidebar"), {
 import NewPostForm from "./NewPostForm";
 import PostView from "./PostView";
 import ClassAtAGlance from "./ClassAtAGlance";
-import usersJson from "../../../database/users.json";
 
 type Screen = "glance" | "new" | "post" | "edit";
 
@@ -38,20 +31,17 @@ export default function PazzaShell() {
 }
 
 function CoursePazzaShell({ cid }: { cid: string }) {
-  const course = useCoursesStore((state) =>
-    state.courses.find((item) => item._id === cid),
-  );
+  const { board, mutate } = useBoard();
   const { currentUser } = useAccountContext();
-  const enrollments = useEnrollmentsStore((state) => state.enrollments);
-  const posts = usePazzaPostsStore((state) => state.posts);
-  const addPost = usePazzaPostsStore((state) => state.addPost);
-  const openPost = usePazzaPostsStore((state) => state.openPost);
-  const updatePost = usePazzaPostsStore((state) => state.updatePost);
-  const deletePost = usePazzaPostsStore((state) => state.deletePost);
-  const sharedFolders = usePazzaStore((state) => state.folders);
-  const sharedAnswers = usePazzaStore((state) => state.answers);
-  const sharedDiscussions = usePazzaStore((state) => state.discussions);
-  const sharedReplies = usePazzaStore((state) => state.replies);
+  const {
+    course,
+    users: courseUsers,
+    posts,
+    folders,
+    answers: sharedAnswers,
+    discussions: sharedDiscussions,
+    replies: sharedReplies,
+  } = board;
   const [screen, setScreen] = useState<Screen>("glance");
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
@@ -69,21 +59,6 @@ function CoursePazzaShell({ cid }: { cid: string }) {
       }
     : null;
   const pazzaCourse = { _id: course._id, name: course.name };
-  const folders = sharedFolders.filter((folder) => folder.courseId === cid);
-  // Match recipient options to the enrolled users of the current course.
-  const enrolledIds = new Set(
-    enrollments
-      .filter((entry) => entry.course === cid)
-      .map((entry) => entry.user),
-  );
-  const courseUsers: PazzaUser[] = usersJson
-    .filter((user) => enrolledIds.has(user._id))
-    .map((user) => ({
-      _id: user._id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      role: user.role as PazzaUser["role"],
-    }));
   const authorizedPosts = posts.filter((post) =>
     canViewPost(post, pazzaUser, cid),
   );
@@ -100,8 +75,7 @@ function CoursePazzaShell({ cid }: { cid: string }) {
     course: pazzaCourse,
     posts: authorizedPosts,
     answers: courseAnswers,
-    enrolledStudentCount: courseUsers.filter((user) => user.role === "STUDENT")
-      .length,
+    enrolledStudentCount: board.enrolledStudentCount,
     currentUser: pazzaUser,
   };
   const selectedPost = authorizedPosts.find(
@@ -176,10 +150,10 @@ function CoursePazzaShell({ cid }: { cid: string }) {
           posts={visiblePosts}
           users={courseUsers}
           selectedPostId={screen === "post" ? selectedPostId : null}
-          onSelectPost={(postId) => {
+          onSelectPost={async (postId) => {
             // Clicking the already-open post does not represent another opening.
             if (screen === "post" && selectedPostId === postId) return;
-            if (!openPost(postId, cid, pazzaUser)) return;
+            if (!(await mutate("posts", "open", postId))) return;
             setSelectedPostId(postId);
             setScreen("post");
           }}
@@ -198,16 +172,14 @@ function CoursePazzaShell({ cid }: { cid: string }) {
               users={courseUsers}
               courseId={cid}
               currentUser={pazzaUser}
-              onUpdatePost={(post: PazzaPost) => {
-                if (!updatePost(post, pazzaUser)) return;
+              onUpdatePost={async (post: PazzaPost) => {
+                if (!(await mutate("posts", "edit", post._id, post))) return;
                 setSelectedFolderId(null);
                 setSelectedPostId(post._id);
                 setScreen("post");
               }}
-              onCreatePost={(post: PazzaPost) => {
-                addPost(post);
-                // The newly published post is immediately opened in PostView.
-                openPost(post._id, cid, pazzaUser);
+              onCreatePost={async (post: PazzaPost) => {
+                if (!(await mutate("posts", "add", post._id, post))) return;
                 setSelectedFolderId(null);
                 setSelectedPostId(post._id);
                 setScreen("post");
@@ -235,17 +207,14 @@ function CoursePazzaShell({ cid }: { cid: string }) {
                   setNewPostFolderIds([...selectedPost.folderIds]);
                   setScreen("edit");
                 }}
-                onDelete={() => {
+                onDelete={async () => {
                   if (!canModifyPost(selectedPost, pazzaUser)) return;
                   if (
                     !window.confirm("Delete this post? This cannot be undone.")
                   )
                     return;
-                  if (!deletePost(selectedPost._id, pazzaUser)) return;
-                  // Delete only records belonging to this successfully deleted post.
-                  usePazzaStore
-                    .getState()
-                    .removePostData(cid, selectedPost._id);
+                  if (!(await mutate("posts", "delete", selectedPost._id)))
+                    return;
                   setNewPostFolderIds([]);
                   showGlance();
                 }}

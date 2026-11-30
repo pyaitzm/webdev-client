@@ -176,6 +176,10 @@ test("a second student cannot modify another student's records, and faculty can 
   const row = page
     .locator("#wd-pazza-answers li")
     .filter({ hasText: "Student-owned answer" });
+  await expect(row).toBeVisible();
+  await page.reload();
+  await button(page, question).click();
+  await expect(row).toBeVisible();
   for (const id of ["234", "678"]) {
     await page.locator("#wd-account-link").click();
     await page.locator("#wd-signout-btn").click();
@@ -224,14 +228,18 @@ test("guest access, direct folder URL and signed-in student restriction", async 
   await expect(denied).toBeVisible();
   await page.locator("#wd-account-link").click();
   await signIn(page, "123");
-  await page.goBack();
-  await page.goBack();
+  await page.goto(manageURL);
   await expect(page).toHaveURL(manageURL);
   await expect(denied).toBeVisible();
   await expect(page.getByLabel("New folder name")).toHaveCount(0);
   await page.locator("#wd-course-piazza-link").click();
   await expect(page.getByLabel("Current user")).toHaveText("Tony Stark");
   await expect(page.getByRole("link", { name: "Manage Class" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("Current user")).toHaveText("Tony Stark");
+  await page.locator("#wd-account-link").click();
+  await page.locator("#wd-signout-btn").click();
+  await expect(page.locator("#wd-signin-btn")).toBeVisible();
   await page.goto("/courses/RS101/piazza");
   await expect(page.getByLabel("Current user")).toHaveText("Guest");
   await button(page, question).click();
@@ -357,4 +365,83 @@ test("cascade actions leave no orphan records and preserve siblings", () => {
   } finally {
     usePazzaStore.setState(initial);
   }
+});
+
+test("project landing page identifies the team and opens Kambaz", async ({
+  page,
+}) => {
+  await page.goto("/pazza");
+  await expect(
+    page.getByRole("heading", { name: "Kambaz Pazza" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Section 02/)).toBeVisible();
+  await expect(page.getByText(/Pyait.*Minjing/)).toBeVisible();
+  await page.getByRole("link", { name: "Open Kambaz" }).click();
+  await expect(page.locator("#wd-signin-btn")).toBeVisible();
+});
+
+test("private question survives reload, reaches its recipient, and deletes its discussion records", async ({
+  page,
+  browser,
+}) => {
+  await loginCourse(page, "123");
+  await button(page, "New Post").click();
+  await page
+    .getByRole("radio", { name: "Individual Students/Instructors" })
+    .check();
+  await page.getByRole("checkbox", { name: /Nick Fury/ }).check();
+  await page.getByRole("checkbox", { name: "exam", exact: true }).check();
+  const title = "Private exam review " + Date.now();
+  await page.locator("#pazza-post-summary").fill(title);
+  await page.locator(".ql-editor").fill("Could you review my solution?");
+  await button(page, "Post Question").click();
+  const selected = page.getByRole("article", { name: "Selected post" });
+  await expect(selected.getByRole("heading", { name: title })).toBeVisible();
+  await selected
+    .locator("header")
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  await page.locator("#pazza-post-summary").fill(title + " revised");
+  await button(page, "Save Changes").click();
+  await page
+    .getByLabel("Start a follow-up discussion")
+    .fill("A private follow-up");
+  await button(page, "Add Discussion").click();
+  await expect(
+    selected.getByText("A private follow-up", { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page.locator("#pazza-post-search").fill(title);
+  await page.getByRole("button", { name: new RegExp(title) }).click();
+  await expect(
+    selected.getByText("A private follow-up", { exact: true }),
+  ).toBeVisible();
+  const guest = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    await guest.goto("/courses/RS101/piazza");
+    await expect(button(guest, question)).toBeVisible();
+    await expect(
+      guest.getByRole("button", { name: new RegExp(title) }),
+    ).toHaveCount(0);
+    await guest.locator("#wd-account-link").click();
+    await signIn(guest, "678");
+    await openCourse(guest);
+    await guest.getByRole("button", { name: new RegExp(title) }).click();
+    await expect(
+      guest.getByText("A private follow-up", { exact: true }),
+    ).toBeVisible();
+    await guest.getByRole("button", { name: /Actions/ }).click();
+    guest.once("dialog", (dialog) => dialog.accept());
+    await guest.getByRole("menuitem", { name: "Delete" }).click();
+    await expect(
+      guest.getByRole("heading", { name: "Class at a Glance" }),
+    ).toBeVisible();
+  } finally {
+    await guest.close();
+  }
+  await page.reload();
+  await expect(button(page, question)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: new RegExp(title) }),
+  ).toHaveCount(0);
 });
