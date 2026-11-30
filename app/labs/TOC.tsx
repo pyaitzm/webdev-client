@@ -40,6 +40,12 @@ const LINKS = [
     label: "Lab 5",
     match: (p: string) => p.includes("/lab5"),
   },
+  {
+    href: "/labs/lab6",
+    id: "wd-lab6-link",
+    label: "Lab 6",
+    match: (p: string) => p.includes("/lab6"),
+  },
   { href: "/", id: "wd-kambaz-link", label: "Kambaz", match: () => false },
   {
     href: "https://kambaz.dev/book/ch1",
