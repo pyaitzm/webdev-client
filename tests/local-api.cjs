@@ -57,14 +57,14 @@ async function main() {
         ...process.env,
         PORT: "4048",
         SERVER_ENV: "development",
-        CLIENT_URL: "http://127.0.0.1:" + port,
+        CLIENT_URL: "http://localhost:" + port,
         DATABASE_CONNECTION_STRING: uri,
         SESSION_SECRET: randomBytes(32).toString("hex"),
       },
     });
     for (const signal of ["SIGINT", "SIGTERM"])
       process.once(signal, () => api.kill());
-    console.log("Serving isolated test data on http://127.0.0.1:4048");
+    console.log("Serving isolated test data on http://localhost:4048");
     process.exitCode = await new Promise((resolve, reject) => {
       api.once("error", reject);
       api.once("exit", (code) => resolve(code ?? 0));

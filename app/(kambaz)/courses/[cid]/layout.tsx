@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { FaAlignJustify } from "react-icons/fa6";
 import CourseNavigation from "./Navigation";
 import Breadcrumb from "./Breadcrumb";
-import type { Course } from "../../store/coursesStore";
+import { useCoursesStore, type Course } from "../../store/coursesStore";
 import * as client from "../client";
 import { useAccountContext } from "../../account/AccountContext";
 
@@ -22,6 +22,7 @@ export default function CoursesLayout({
   const [showCourseNav, setShowCourseNav] = useState(true);
   const { currentUser } = useAccountContext();
   const router = useRouter();
+  const setCourses = useCoursesStore((state) => state.setCourses);
   // Signed-out visitors retain A04 access; signed-in users need enrollment.
   useEffect(() => {
     let active = true;
@@ -36,7 +37,12 @@ export default function CoursesLayout({
         if (!active) return;
         const found = courses.find((c) => c._id === courseId);
         if (!found) router.replace("/dashboard");
-        else setCourse(found);
+        else {
+          setCourse(found);
+          // Keep the shared course store ready for direct Pazza URLs.
+          const previous = useCoursesStore.getState().courses;
+          setCourses([...previous.filter((item) => item._id !== found._id), found]);
+        }
       } catch {
         if (active) setError("Unable to load course");
       } finally {
@@ -47,7 +53,7 @@ export default function CoursesLayout({
     return () => {
       active = false;
     };
-  }, [courseId, currentUser, router]);
+  }, [courseId, currentUser, router, setCourses]);
 
   if (pending) return null;
   if (error) return <p role="alert">{error}</p>;

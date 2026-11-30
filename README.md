@@ -36,7 +36,7 @@ node tests/local-api.cjs ../webdev-server
 ```powershell
 # Terminal 2 — build the client, type-check, then run against that build on port 3038
 $env:TEST_PRODUCTION = "1"
-$env:NEXT_PUBLIC_HTTP_SERVER = "http://127.0.0.1:4048"
+$env:NEXT_PUBLIC_HTTP_SERVER = "http://localhost:4048"
 npm run build
 npx tsc --noEmit
 npx playwright test --workers=1
