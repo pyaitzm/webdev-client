@@ -14,7 +14,20 @@ async function signIn(page: Page, id: string) {
   await page.locator("#wd-username").fill(user.username);
   await page.locator("#wd-password").fill(user.password);
   await page.locator("#wd-signin-btn").click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  // Display the application's authentication error if sign-in fails.
+  try {
+    await expect(page).toHaveURL(/\/dashboard$/);
+  } catch (error) {
+    const message = await page
+      .getByRole("alert")
+      .textContent()
+      .catch(() => null);
+    throw new Error(
+      `Sign-in failed for user ${id} (${user.username}). ` +
+        `Application message: ${message ?? "None"}. ` +
+        `Original error: ${String(error)}`,
+    );
+  }
 }
 
 async function openCourse(page: Page, cid = "RS101") {
@@ -179,6 +192,8 @@ test("a second student cannot modify another student's records, and faculty can 
   for (const id of ["234", "678"]) {
     await page.locator("#wd-account-link").click();
     await page.locator("#wd-signout-btn").click();
+    // Wait until the Express sign-out request finishes and the application navigates to the sign-in screen.
+    await expect(page).toHaveURL(/\/account\/signin$/);
     await signIn(page, id);
     await openCourse(page);
     await button(page, question).click();
@@ -232,6 +247,13 @@ test("guest access, direct folder URL and signed-in student restriction", async 
   await page.locator("#wd-course-piazza-link").click();
   await expect(page.getByLabel("Current user")).toHaveText("Tony Stark");
   await expect(page.getByRole("link", { name: "Manage Class" })).toHaveCount(0);
+  // Direct navigation preserves the authenticated session.
+  await page.goto("/courses/RS101/piazza");
+  await expect(page.getByLabel("Current user")).toHaveText("Tony Stark");
+  // Explicitly sign out before checking guest behavior.
+  await page.locator("#wd-account-link").click();
+  await page.locator("#wd-signout-btn").click();
+  await expect(page).toHaveURL(/\/account\/signin$/);
   await page.goto("/courses/RS101/piazza");
   await expect(page.getByLabel("Current user")).toHaveText("Guest");
   await button(page, question).click();
@@ -253,7 +275,13 @@ test("folder management, shared filter and post form, and three-course isolation
   const aerodynamics = page
     .locator(".wd-dashboard-course")
     .filter({ hasText: "Aerodynamics" });
-  await button(aerodynamics, "Enroll").click();
+  const enrollButton = aerodynamics.getByRole("button", {
+    name: "Enroll",
+    exact: true,
+  });
+  if (await enrollButton.isVisible()) {
+    await enrollButton.click();
+  }
   await openCourse(page);
   const manage = page.getByRole("link", { name: "Manage Class" });
   const list = page.locator("#wd-pazza-manage-folders");

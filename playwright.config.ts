@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const production = process.env.TEST_PRODUCTION === "1";
 const port = production ? 3038 : 3037;
-const baseURL = `http://127.0.0.1:${port}`;
+const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./tests",
@@ -11,8 +11,8 @@ export default defineConfig({
   use: { baseURL, channel: process.env.PLAYWRIGHT_CHANNEL },
   webServer: {
     command: production
-      ? `npm run start -- -H 127.0.0.1 -p ${port}`
-      : `npm run dev -- --webpack -H 127.0.0.1 -p ${port}`,
+      ? `npm run start -- -H localhost -p ${port}`
+      : `npm run dev -- --webpack -H localhost -p ${port}`,
     url: baseURL + "/account/signin",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

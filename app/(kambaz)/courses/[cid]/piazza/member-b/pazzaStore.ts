@@ -19,6 +19,7 @@ type Store = {
   discussions: PazzaDiscussion[];
   replies: PazzaReply[];
   folders: PazzaFolder[];
+  initializedCourses: string[];
   setAnswers: (courseId: string, postId: string, items: PazzaAnswer[]) => void;
   setDiscussions: (
     courseId: string,
@@ -32,6 +33,7 @@ type Store = {
     replyId: string,
   ) => void;
   setFolders: (courseId: string, items: PazzaFolder[]) => void;
+  ensureCourseFolders: (courseId: string) => void;
   removePostData: (courseId: string, postId: string) => void;
 };
 
@@ -61,6 +63,7 @@ export const usePazzaStore = create<Store>((set) => ({
   discussions: mockPazzaDiscussions,
   replies: mockPazzaReplies,
   folders: initialFolders,
+  initializedCourses: courses.map((course) => course._id),
   setAnswers: (courseId, postId, items) =>
     set((state) => ({
       answers: [
@@ -126,6 +129,18 @@ export const usePazzaStore = create<Store>((set) => ({
         ),
       };
     }),
+  ensureCourseFolders: (courseId) => set((state) => {
+    // Track initialization separately so an instructor can delete all folders.
+    if (state.initializedCourses.includes(courseId)) return state;
+    return {
+      initializedCourses: [...state.initializedCourses, courseId],
+      folders: [...state.folders, ...defaultFolderNames.map((name, index) => ({
+        _id: `fixture-${courseId}-folder-${index + 1}`,
+        courseId,
+        name,
+      }))],
+    };
+  }),
   setFolders: (courseId, items) =>
     set((state) => ({
       folders: [
