@@ -285,9 +285,15 @@ test("folder management, shared filter and post form, and three-course isolation
     name: "Enroll",
     exact: true,
   });
+  const unenrollButton = aerodynamics.getByRole("button", {
+    name: "Unenroll",
+    exact: true,
+  });
+  await expect(enrollButton.or(unenrollButton)).toBeVisible();
   if (await enrollButton.isVisible()) {
     await enrollButton.click();
   }
+  await expect(unenrollButton).toBeVisible();
   await openCourse(page);
   const manage = page.getByRole("link", { name: "Manage Class" });
   const list = page.locator("#wd-pazza-manage-folders");
