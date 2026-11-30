@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { apiError, fetchRelated, saveRelated } from "../member-b/client";
 import { createStore, useStore } from "zustand";
 import type {
   PazzaAnswer,
@@ -54,6 +55,13 @@ export function useBoard() {
   return value;
 }
 
+async function loadCourse(root: string, signal?: AbortSignal): Promise<Snapshot> {
+  const response = await fetch(root, { credentials: "include", cache: "no-store", signal });
+  if (!response.ok) throw new Error("Unable to load this course's discussions");
+  const summary: Snapshot = await response.json();
+  return { ...summary, ...await fetchRelated(root, summary.posts, signal) };
+}
+
 export function BoardProvider({
   courseId,
   children,
@@ -81,14 +89,7 @@ export function BoardProvider({
     const controller = new AbortController();
     async function load() {
       setError("");
-      const response = await fetch(root, {
-        credentials: "include",
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      if (!response.ok)
-        throw new Error("Unable to load this course's discussions");
-      const data: Snapshot = await response.json();
+      const data = await loadCourse(root, controller.signal);
       if (!controller.signal.aborted) store.setState({ board: data });
     }
     load().catch((e: Error) => {
@@ -103,9 +104,20 @@ export function BoardProvider({
     setBusy(true);
     setError("");
     try {
+      if (resource !== "posts") {
+        if (action === "open") throw new Error("Only posts can be opened");
+        await saveRelated(root, resource, action, id, data);
+        try {
+          store.setState({ board: await loadCourse(root) });
+        } catch {
+          store.setState({ board: null });
+          setError("Your change was saved. Reload the course to see it.");
+        }
+        return true;
+      }
       const record = action === "add" ? "" : "/" + encodeURIComponent(id);
       const suffix = action === "open" ? "/open" : "";
-      const response = await fetch(root + "/" + resource + record + suffix, {
+      const response = await fetch(root + "/board/posts" + record + suffix, {
         method:
           action === "delete" ? "DELETE" : action === "edit" ? "PATCH" : "POST",
         credentials: "include",
@@ -126,9 +138,7 @@ export function BoardProvider({
       store.setState({ board: result });
       return true;
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Unable to contact the course server",
-      );
+      setError(apiError(e));
       return false;
     } finally {
       pending.current = false;

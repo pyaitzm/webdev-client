@@ -1,7 +1,7 @@
 // Run from the client checkout: node tests/local-api.cjs ../webdev-server
-const { MongoMemoryServer } = require("mongodb-memory-server-core");
+const { MongoMemoryReplSet } = require("mongodb-memory-server-core");
 const { randomBytes } = require("node:crypto");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const { createRequire } = require("node:module");
 const path = require("node:path");
 const clientData = path.resolve(__dirname, "../app/(kambaz)");
@@ -10,12 +10,20 @@ const serverRequire = createRequire(path.join(serverDir, "package.json"));
 const mongoose = serverRequire("mongoose");
 
 async function main() {
-  const mongo = await MongoMemoryServer.create({
-    instance: { ip: "127.0.0.1", dbName: "pazza_test" },
+  const mongo = await MongoMemoryReplSet.create({
+    replSet: { count: 1, ip: "127.0.0.1", storageEngine: "wiredTiger" },
   });
   let api;
   try {
     const uri = mongo.getUri("pazza_test");
+    if (process.argv.includes("--check-database")) {
+      const check = spawnSync(process.execPath, ["--import", "tsx", "--test", "Kambaz/Pazza/cleanup.integration.test.ts"], {
+        cwd: serverDir, stdio: "inherit", env: { ...process.env, PAZZA_TEST_DB: uri },
+      });
+      if (check.error) throw check.error;
+      process.exitCode = check.status ?? 1;
+      return;
+    }
     await mongoose.connect(uri);
     const db = mongoose.connection.db;
     for (const name of ["users", "courses", "enrollments"]) {
