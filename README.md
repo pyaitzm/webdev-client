@@ -15,6 +15,14 @@ For a signed-in walkthrough, choose **Account**, sign in with a local fixture ac
 3. **Answer or follow up.** Questions have separate **Student Answers** and **Instructor Answers**. Write in the rich-text editor and choose **Post Answer**. For a clarification on either a question or a note, choose **Add Discussion**. Use **Reply** beneath the specific discussion or reply you want to respond to. The discussion author or an instructor can mark it resolved and reopen it later.
 4. **Manage folders.** Faculty, TAs and administrators can open **Manage Class** in a course they can access. Add a folder, edit its name, or select several folders for deletion. If any selected folder is in use, the entire deletion is blocked. Edit the affected posts to assign them to other folders, then retry. Changes appear in both the folder bar and the post form.
 
+### Walk through a homework question
+
+1. Sign in as Tony Stark and open **Rocket Propulsion → Piazza**. Choose **hw1**, then enter `first problem` in **Search posts**. The list finds **Question about homework 1** because the phrase appears in its details. Open it to see Nick Fury's instructor answer and the follow-up thread.
+2. Add a reply beneath a comment, then return to **Q&A**. With the starting data, **Instructor Responses** still shows 1 and **Student Responses** shows 0. These counters count answers to questions. A reply belongs to a discussion.
+3. Reopen the question, write a student answer, and choose **Post Answer**. Back in **Q&A**, **Student Responses** now shows 1. **Unanswered Posts** stays at 0 because Nick had already answered the question.
+
+To see how the audience affects the same course, sign in as Nick Fury, open **Rocket Propulsion → Piazza** and choose **All Folders**. Nick can open **Office hours scheduling note** because its author, Bruce Wayne, selected him as a recipient. Tony sees only the homework question in the starting data. Opening the note marks it as read for Nick and leaves other users' unread counts unchanged.
+
 ## Architecture and design decisions
 
 - **Course and audience determine visibility.** The Next.js route `/courses/[cid]/piazza` gets the course, account and enrollments from Kambaz. `PazzaShell` selects posts for the current course and viewer before passing data to the list and statistics. A private post appears for its author and selected recipients. Guests can browse class-wide posts.
