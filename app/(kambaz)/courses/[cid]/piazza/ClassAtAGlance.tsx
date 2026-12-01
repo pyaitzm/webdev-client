@@ -3,7 +3,7 @@
 import type { ClassAtAGlanceData } from "./shared/componentContracts";
 import { calculateClassStatistics } from "./classStatistics";
 
-/** Course activity summary using the same temporary data as the post list. */
+/** Course activity summary using posts and answers supplied by PazzaShell. */
 export default function ClassAtAGlance({
   course,
   posts,
@@ -75,7 +75,8 @@ export default function ClassAtAGlance({
         ))}
       </div>
       <p className="text-xs text-gray-500">
-        Post, answer, and unread counts update as you make changes.
+        Post and unread counts reflect loaded posts. Answer counts use the
+        currently available answer records.
       </p>
     </section>
   );
