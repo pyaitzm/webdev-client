@@ -3,8 +3,7 @@
 import { useState } from "react";
 import type { ManageFoldersProps } from "../shared/componentContracts";
 import type { PazzaFolder } from "../shared/types";
-import { usePazzaStore } from "./pazzaStore";
-import { usePazzaPostsStore } from "../store/postsStore";
+import { useBoard } from "../shared/BoardProvider";
 
 type Props = ManageFoldersProps;
 const instructor = (role: string | undefined) =>
@@ -17,18 +16,21 @@ export default function ManageFolders({
   folders: items,
   onFoldersChanged,
 }: Props) {
-  const setFolders = usePazzaStore((state) => state.setFolders);
-  const posts = usePazzaPostsStore((state) => state.posts);
+  const {
+    board: { posts },
+    saveRecords,
+  } = useBoard();
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const canManage = instructor(currentUser?.role);
-  const save = (next: PazzaFolder[]) => {
-    if (!canManage) return;
-    setFolders(course._id, next);
+  const save = async (next: PazzaFolder[]) => {
+    if (!canManage || !(await saveRecords("folders", items, next)))
+      return false;
     onFoldersChanged?.();
+    return true;
   };
   if (!canManage)
     return (
@@ -62,17 +64,20 @@ export default function ManageFolders({
         <button
           type="button"
           className="rounded bg-red-700 px-4 py-2 text-sm font-medium text-white"
-          onClick={() => {
+          onClick={async () => {
             const name = draft.trim();
             if (!name) return;
-            save([
-              ...items,
-              {
-                _id: `folder-${crypto.randomUUID()}`,
-                courseId: course._id,
-                name,
-              },
-            ]);
+            if (
+              !(await save([
+                ...items,
+                {
+                  _id: `folder-${crypto.randomUUID()}`,
+                  courseId: course._id,
+                  name,
+                },
+              ]))
+            )
+              return;
             setDraft("");
           }}
         >
@@ -84,7 +89,7 @@ export default function ManageFolders({
           type="button"
           className="rounded border border-red-700 px-3 py-2 text-sm text-red-700 disabled:border-slate-300 disabled:text-slate-400"
           disabled={!selected.length}
-          onClick={() => {
+          onClick={async () => {
             if (
               posts.some(
                 (post) =>
@@ -98,7 +103,12 @@ export default function ManageFolders({
               return;
             }
             setNotice("");
-            save(items.filter((folder) => !selected.includes(folder._id)));
+            if (
+              !(await save(
+                items.filter((folder) => !selected.includes(folder._id)),
+              ))
+            )
+              return;
             setSelected([]);
           }}
         >
@@ -131,14 +141,17 @@ export default function ManageFolders({
                 <button
                   type="button"
                   className="text-sm text-red-700 underline"
-                  onClick={() => {
+                  onClick={async () => {
                     const name = editValue.trim();
                     if (!name) return;
-                    save(
-                      items.map((item) =>
-                        item._id === folder._id ? { ...item, name } : item,
-                      ),
-                    );
+                    if (
+                      !(await save(
+                        items.map((item) =>
+                          item._id === folder._id ? { ...item, name } : item,
+                        ),
+                      ))
+                    )
+                      return;
                     setEditing(null);
                   }}
                 >
