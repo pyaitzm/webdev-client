@@ -8,11 +8,8 @@ export default function PazzaProject() {
         CS5610 Web Development · Section 02
       </p>
       <h1 className="my-4 text-4xl font-semibold">Kambaz Pazza</h1>
-      <p>
-        Course questions, instructor answers and follow-up discussions in
-        Kambaz.
-      </p>
-      <p className="my-6">Pyait (Ryan) Myat and Minjing Liu</p>
+      <p>Questions, Answers and Discussions in Kambaz</p>
+      <p className="my-6">Pyait (Ryan) Myat & Minjing Liu</p>
       <Link
         href="/account/signin"
         className="inline-block rounded bg-red-700 px-4 py-2 text-white"

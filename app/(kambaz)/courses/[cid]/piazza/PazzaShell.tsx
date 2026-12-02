@@ -19,7 +19,7 @@ import type {
 } from "./shared/componentContracts";
 import PazzaNavigationBar from "./PazzaNavigationBar";
 import FolderFilters from "./FolderFilters";
-import { usePazzaStore } from "./member-b/pazzaStore";
+import { useBoard } from "./shared/BoardProvider";
 // Date labels depend on the browser timezone. Avoid hydration mismatches.
 const PostListSidebar = dynamic(() => import("./PostListSidebar"), {
   ssr: false,
@@ -52,10 +52,11 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   const openPost = usePazzaPostsStore((state) => state.openPost);
   const updatePost = usePazzaPostsStore((state) => state.updatePost);
   const deletePost = usePazzaPostsStore((state) => state.deletePost);
-  const sharedFolders = usePazzaStore((state) => state.folders);
-  const sharedAnswers = usePazzaStore((state) => state.answers);
-  const sharedDiscussions = usePazzaStore((state) => state.discussions);
-  const sharedReplies = usePazzaStore((state) => state.replies);
+  const { board, refresh: refreshRelated } = useBoard();
+  const sharedFolders = board.folders;
+  const sharedAnswers = board.answers;
+  const sharedDiscussions = board.discussions;
+  const sharedReplies = board.replies;
   const [screen, setScreen] = useState<Screen>("glance");
   const openingPost = useRef<string | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
@@ -63,14 +64,6 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   const [newPostFolderIds, setNewPostFolderIds] = useState<string[]>([]);
   const [serverUsers, setServerUsers] = useState<PazzaUser[]>([]);
   const [usersError, setUsersError] = useState("");
-  const ensureCourseFolders = usePazzaStore(
-    (state) => state.ensureCourseFolders,
-  );
-
-  useEffect(() => {
-    ensureCourseFolders(cid);
-  }, [cid, ensureCourseFolders]);
-
   useEffect(() => {
     void loadPosts(cid);
   }, [cid, currentUser?._id, loadPosts]);
@@ -175,8 +168,7 @@ function CoursePazzaShell({ cid }: { cid: string }) {
     course: pazzaCourse,
     posts: authorizedPosts,
     answers: courseAnswers,
-    enrolledStudentCount: courseUsers.filter((user) => user.role === "STUDENT")
-      .length,
+    enrolledStudentCount: board.enrolledStudentCount,
     currentUser: pazzaUser,
   };
   const selectedPost = authorizedPosts.find(
@@ -312,6 +304,7 @@ function CoursePazzaShell({ cid }: { cid: string }) {
               currentUser={pazzaUser}
               onUpdatePost={async (post: PazzaPost) => {
                 if (!(await updatePost(post, pazzaUser))) return false;
+                await refreshRelated();
                 setSelectedFolderId(null);
                 setSelectedPostId(post._id);
                 setScreen("post");
@@ -320,6 +313,7 @@ function CoursePazzaShell({ cid }: { cid: string }) {
               onCreatePost={async (draft: PostDraft) => {
                 const created = await addPost(cid, draft);
                 if (!created) return false;
+                await refreshRelated();
                 // Creation succeeded; show the real server record even if /open fails.
                 // The server, not the client form, assigns the post ID and metadata.
                 await openPost(created._id, cid, pazzaUser);
@@ -360,11 +354,8 @@ function CoursePazzaShell({ cid }: { cid: string }) {
                   void (async () => {
                     if (!(await deletePost(selectedPost._id, pazzaUser)))
                       return;
-                    // Member B's client store still uses local records until their API integration.
-                    // Server-side cascade remains a Stage 4 handoff dependency.
-                    usePazzaStore
-                      .getState()
-                      .removePostData(cid, selectedPost._id);
+                    // The server deleted related answers, discussions, and replies.
+                    await refreshRelated();
                     setNewPostFolderIds([]);
                     showGlance();
                   })();

@@ -48,6 +48,7 @@ const Context = createContext<{
   board: Snapshot;
   mutate: Mutate;
   saveRecords: Save;
+  refresh: () => Promise<void>;
 } | null>(null);
 export function useBoard() {
   const value = useContext(Context);
@@ -98,6 +99,14 @@ export function BoardProvider({
     return () => controller.abort();
   }, [root, attempt, store]);
 
+  const refresh = async () => {
+    try {
+      setError("");
+      store.setState({ board: await loadCourse(root) });
+    } catch (error) {
+      setError(apiError(error));
+    }
+  };
   const mutate: Mutate = async (resource, action, id, data = {}) => {
     if (!board || pending.current) return false;
     pending.current = true;
@@ -115,28 +124,7 @@ export function BoardProvider({
         }
         return true;
       }
-      const record = action === "add" ? "" : "/" + encodeURIComponent(id);
-      const suffix = action === "open" ? "/open" : "";
-      const response = await fetch(root + "/board/posts" + record + suffix, {
-        method:
-          action === "delete" ? "DELETE" : action === "edit" ? "PATCH" : "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, _id: id, revision: board.revision }),
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        if (response.status === 409) {
-          const latest = await fetch(root, {
-            credentials: "include",
-            cache: "no-store",
-          });
-          if (latest.ok) store.setState({ board: await latest.json() });
-        }
-        throw new Error(result.message || "Unable to save this change");
-      }
-      store.setState({ board: result });
-      return true;
+      throw new Error("Use the Posts API for post changes");
     } catch (e) {
       setError(apiError(e));
       return false;
@@ -174,7 +162,7 @@ export function BoardProvider({
         </p>
       )}
       {board ? (
-        <Context.Provider value={{ board, mutate, saveRecords }}>
+        <Context.Provider value={{ board, mutate, saveRecords, refresh }}>
           <div aria-busy={busy} inert={busy}>
             {children}
           </div>
