@@ -1,13 +1,13 @@
 "use client";
 
 import { create } from "zustand";
-import { mockPazzaPosts } from "../shared/mockData";
+import * as postsClient from "../client";
 import type { PazzaPost, PazzaUser } from "../shared/types";
 
 const isInstructor = (role: PazzaUser["role"]) =>
   role === "FACULTY" || role === "TA" || role === "ADMIN";
 
-/** The same permission check is applied to store actions, not only UI buttons. */
+/** UI permissions; Express independently checks all requests. */
 export function canModifyPost(
   post: PazzaPost,
   user: PazzaUser | null,
@@ -17,7 +17,6 @@ export function canModifyPost(
   );
 }
 
-/** Only course posts addressed to this viewer may be opened. */
 export function canViewPost(
   post: PazzaPost,
   user: PazzaUser | null,
@@ -33,70 +32,136 @@ export function canViewPost(
 
 type PostsStore = {
   posts: PazzaPost[];
-  addPost: (post: PazzaPost) => void;
+  loading: boolean;
+  error: string;
+  loadPosts: (courseId: string) => Promise<void>;
+  addPost: (
+    courseId: string,
+    draft: postsClient.PostDraft,
+  ) => Promise<PazzaPost | null>;
   openPost: (
     postId: string,
     courseId: string,
     viewer: PazzaUser | null,
-  ) => boolean;
-  updatePost: (post: PazzaPost, actor: PazzaUser | null) => boolean;
-  deletePost: (postId: string, actor: PazzaUser | null) => boolean;
+  ) => Promise<boolean>;
+  updatePost: (post: PazzaPost, actor: PazzaUser | null) => Promise<boolean>;
+  deletePost: (postId: string, actor: PazzaUser | null) => Promise<boolean>;
 };
 
-/** Temporary client-side posts. Server-side authorization comes with the API layer. */
+function message(error: unknown): string {
+  // Axios supplies the server's { message } response for denied/invalid requests.
+  if (error && typeof error === "object" && "response" in error) {
+    const response = (error as { response?: { data?: { message?: string } } })
+      .response;
+    if (typeof response?.data?.message === "string")
+      return response.data.message;
+  }
+  return "Unable to contact the Pazza server. Please try again.";
+}
+
+const editable = (post: PazzaPost): postsClient.PostDraft => ({
+  type: post.type,
+  audience: post.audience,
+  recipientIds: post.recipientIds,
+  folderIds: post.folderIds,
+  summary: post.summary,
+  details: post.details,
+});
+
+/** MongoDB is authoritative; update Zustand only after a successful API response. */
+let latestLoad = 0;
+
 export const usePazzaPostsStore = create<PostsStore>((set, get) => ({
-  posts: [...mockPazzaPosts],
-  addPost: (post) => set((state) => ({ posts: [...state.posts, post] })),
-  openPost: (postId, courseId, viewer) => {
+  posts: [],
+  loading: false,
+  error: "",
+
+  loadPosts: async (courseId) => {
+    const loadId = ++latestLoad;
+    // Do not display data fetched for the previous user while a new session loads.
+    set((state) => ({
+      loading: true,
+      error: "",
+      posts: state.posts.filter((post) => post.courseId !== courseId),
+    }));
+    try {
+      const posts = await postsClient.fetchPostsForCourse(courseId);
+      if (loadId !== latestLoad) return;
+      set((state) => ({
+        posts: [
+          ...state.posts.filter((post) => post.courseId !== courseId),
+          ...posts,
+        ],
+        loading: false,
+      }));
+    } catch (error) {
+      if (loadId === latestLoad) set({ loading: false, error: message(error) });
+    }
+  },
+
+  addPost: async (courseId, draft) => {
+    set({ error: "" });
+    try {
+      const created = await postsClient.createPost(courseId, draft);
+      set((state) => ({ posts: [...state.posts, created] }));
+      return created;
+    } catch (error) {
+      set({ error: message(error) });
+      return null;
+    }
+  },
+
+  openPost: async (postId, courseId, viewer) => {
     const post = get().posts.find((item) => item._id === postId);
     if (!post || !canViewPost(post, viewer, courseId)) return false;
-
-    // Count an intentional opening once, not each React render. Only
-    // authenticated viewers get an entry in the per-user read list.
-    set((state) => ({
-      posts: state.posts.map((item) =>
-        item._id === postId
-          ? {
-              ...item,
-              viewCount: item.viewCount + 1,
-              readByUserIds:
-                viewer && !item.readByUserIds.includes(viewer._id)
-                  ? [...item.readByUserIds, viewer._id]
-                  : item.readByUserIds,
-            }
-          : item,
-      ),
-    }));
-    return true;
+    set({ error: "" });
+    try {
+      const opened = await postsClient.openPost(courseId, postId);
+      set((state) => ({
+        posts: state.posts.map((item) => (item._id === postId ? opened : item)),
+      }));
+      return true;
+    } catch (error) {
+      set({ error: message(error) });
+      return false;
+    }
   },
-  updatePost: (edited, actor) => {
+
+  updatePost: async (edited, actor) => {
     const original = get().posts.find((post) => post._id === edited._id);
     if (!original || !canModifyPost(original, actor)) return false;
-    // Editing cannot change ownership, course, creation time, or activity history.
-    set((state) => ({
-      posts: state.posts.map((post) =>
-        post._id === edited._id
-          ? {
-              ...post,
-              type: edited.type,
-              audience: edited.audience,
-              recipientIds: [...edited.recipientIds],
-              folderIds: [...edited.folderIds],
-              summary: edited.summary,
-              details: edited.details,
-              updatedAt: new Date().toISOString(),
-            }
-          : post,
-      ),
-    }));
-    return true;
+    set({ error: "" });
+    try {
+      const updated = await postsClient.updatePost(
+        original.courseId,
+        original._id,
+        editable(edited),
+      );
+      set((state) => ({
+        posts: state.posts.map((post) =>
+          post._id === updated._id ? updated : post,
+        ),
+      }));
+      return true;
+    } catch (error) {
+      set({ error: message(error) });
+      return false;
+    }
   },
-  deletePost: (postId, actor) => {
+
+  deletePost: async (postId, actor) => {
     const original = get().posts.find((post) => post._id === postId);
     if (!original || !canModifyPost(original, actor)) return false;
-    set((state) => ({
-      posts: state.posts.filter((post) => post._id !== postId),
-    }));
-    return true;
+    set({ error: "" });
+    try {
+      await postsClient.deletePost(original.courseId, postId);
+      set((state) => ({
+        posts: state.posts.filter((post) => post._id !== postId),
+      }));
+      return true;
+    } catch (error) {
+      set({ error: message(error) });
+      return false;
+    }
   },
 }));

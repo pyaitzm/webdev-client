@@ -9,15 +9,16 @@ import type {
   PostType,
 } from "./shared/types";
 import RichTextEditor from "./RichTextEditor";
+import type { PostDraft } from "./client";
 import { normalizeSummary } from "./shared/normalizeSummary";
 
 type NewPostFormProps = FolderSelectionProps & {
   users: PazzaUser[];
   courseId: string;
   currentUser: PazzaUser | null;
-  onCreatePost: (post: PazzaPost) => void;
+  onCreatePost: (post: PostDraft) => Promise<boolean>;
   initialPost?: PazzaPost;
-  onUpdatePost?: (post: PazzaPost) => void;
+  onUpdatePost?: (post: PazzaPost) => Promise<boolean>;
   onCancel: () => void;
 };
 
@@ -29,7 +30,6 @@ export default function NewPostForm({
   selectedFolderIds,
   onChange,
   users,
-  courseId,
   currentUser,
   onCreatePost,
   initialPost,
@@ -46,6 +46,7 @@ export default function NewPostForm({
   const [summary, setSummary] = useState(initialPost?.summary ?? "");
   const [details, setDetails] = useState(initialPost?.details ?? "");
   const [errors, setErrors] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   const instructors = users.filter(
     (user) =>
@@ -67,8 +68,9 @@ export default function NewPostForm({
     );
   };
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
 
     // Quill can represent an empty editor as HTML such as <p><br></p>.
     const readableDetails = normalizeSummary(details.replace(/<[^>]*>/g, " "));
@@ -87,35 +89,25 @@ export default function NewPostForm({
     setErrors(nextErrors);
     if (nextErrors.length > 0 || !currentUser) return;
 
-    if (initialPost) {
-      onUpdatePost?.({
-        ...initialPost,
+    setSubmitting(true);
+    try {
+      const draft: PostDraft = {
         type,
         audience,
         recipientIds: audience === "ENTIRE_CLASS" ? [] : [...recipientIds],
         folderIds: [...selectedFolderIds],
         summary: cleanSummary,
         details,
-      });
-      return;
+      };
+      if (initialPost) {
+        await onUpdatePost?.({ ...initialPost, ...draft });
+      } else {
+        // The Express API supplies the new post's identity and metadata.
+        await onCreatePost(draft);
+      }
+    } finally {
+      setSubmitting(false);
     }
-
-    const timestamp = new Date().toISOString();
-    onCreatePost({
-      _id: crypto.randomUUID(),
-      courseId,
-      authorId: currentUser._id,
-      type,
-      audience,
-      recipientIds: audience === "ENTIRE_CLASS" ? [] : recipientIds,
-      folderIds: [...selectedFolderIds],
-      summary: cleanSummary,
-      details,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-      viewCount: 0,
-      readByUserIds: [currentUser._id],
-    });
   }
 
   return (
@@ -308,14 +300,18 @@ export default function NewPostForm({
       <div className="flex flex-wrap gap-3">
         <button
           type="submit"
+          disabled={submitting}
           className="rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white hover:bg-blue-900"
         >
-          {initialPost
-            ? "Save Changes"
-            : `Post ${type === "QUESTION" ? "Question" : "Note"}`}
+          {submitting
+            ? "Saving..."
+            : initialPost
+              ? "Save Changes"
+              : `Post ${type === "QUESTION" ? "Question" : "Note"}`}
         </button>
         <button
           type="button"
+          disabled={submitting}
           onClick={onCancel}
           className="rounded border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
         >

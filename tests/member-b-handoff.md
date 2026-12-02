@@ -1,5 +1,7 @@
 # Member B handoff for Days 5–7
 
+This is the November 26 client-only milestone. For the MongoDB-backed implementation and current test setup, see the [project README](../README.md).
+
 ## Data and integration
 
 - `member-b/pazzaStore.ts` holds the course folders, answers, discussions and replies for the running session. The store uses the types in `shared/types.ts`. Refreshing the browser resets the fixtures.

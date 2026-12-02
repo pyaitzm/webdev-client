@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AnswersProps } from "../shared/componentContracts";
 import type { AnswerKind, PazzaAnswer, PazzaUser } from "../shared/types";
 import AnswerRichTextEditor, { isRichTextBlank } from "./AnswerRichTextEditor";
-import { usePazzaStore } from "./pazzaStore";
+import { useBoard } from "../shared/BoardProvider";
 import { sanitizePostDetails } from "../shared/sanitizeRichText";
 
 const displayName = (userId: string, users: PazzaUser[]) => {
@@ -33,7 +33,6 @@ function SafeAnswerContent({ content }: { content: string }) {
   );
 }
 
-/** UI-only Day 2–4 answer section. API persistence is added in the next project phase. */
 export default function AnswersSection({
   post,
   course,
@@ -42,7 +41,7 @@ export default function AnswersSection({
   users = [],
   onAnswersChanged,
 }: Props) {
-  const setAnswers = usePazzaStore((state) => state.setAnswers);
+  const { saveRecords } = useBoard();
   const [draft, setDraft] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
@@ -62,28 +61,32 @@ export default function AnswersSection({
   );
 
   const canSubmit = Boolean(currentUser && post.type === "QUESTION");
-  const saveItems = (next: PazzaAnswer[]) => {
-    setAnswers(course._id, post._id, next);
-    onAnswersChanged?.();
+  const saveItems = async (next: PazzaAnswer[]) => {
+    const saved = await saveRecords("answers", items, next);
+    if (saved) onAnswersChanged?.();
+    return saved;
   };
 
-  const addAnswer = () => {
+  const addAnswer = async () => {
     if (post.type !== "QUESTION" || isRichTextBlank(draft) || !currentUser)
       return;
     const now = new Date().toISOString();
-    saveItems([
-      ...items,
-      {
-        _id: `answer-${crypto.randomUUID()}`,
-        courseId: course._id,
-        postId: post._id,
-        authorId: currentUser._id,
-        kind: isInstructor(currentUser) ? "INSTRUCTOR" : "STUDENT",
-        content: draft,
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]);
+    if (
+      !(await saveItems([
+        ...items,
+        {
+          _id: `answer-${crypto.randomUUID()}`,
+          courseId: course._id,
+          postId: post._id,
+          authorId: currentUser._id,
+          kind: isInstructor(currentUser) ? "INSTRUCTOR" : "STUDENT",
+          content: draft,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]))
+    )
+      return;
     setDraft("");
   };
 
@@ -128,20 +131,23 @@ export default function AnswersSection({
                   <button
                     type="button"
                     className="rounded bg-red-700 px-3 py-1 text-sm font-medium text-white"
-                    onClick={() => {
+                    onClick={async () => {
                       const content = editingContent;
                       if (isRichTextBlank(content)) return;
-                      saveItems(
-                        items.map((item) =>
-                          item._id === answer._id
-                            ? {
-                                ...item,
-                                content,
-                                updatedAt: new Date().toISOString(),
-                              }
-                            : item,
-                        ),
-                      );
+                      if (
+                        !(await saveItems(
+                          items.map((item) =>
+                            item._id === answer._id
+                              ? {
+                                  ...item,
+                                  content,
+                                  updatedAt: new Date().toISOString(),
+                                }
+                              : item,
+                          ),
+                        ))
+                      )
+                        return;
                       setEditingId(null);
                     }}
                   >

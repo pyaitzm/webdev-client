@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import { useAccountContext } from "../../../account/AccountContext";
@@ -11,6 +11,7 @@ import {
   usePazzaPostsStore,
 } from "./store/postsStore";
 import type { PazzaPost, PazzaUser } from "./shared/types";
+import type { PostDraft } from "./client";
 import type {
   AnswersProps,
   ClassAtAGlanceData,
@@ -18,7 +19,7 @@ import type {
 } from "./shared/componentContracts";
 import PazzaNavigationBar from "./PazzaNavigationBar";
 import FolderFilters from "./FolderFilters";
-import { usePazzaStore } from "./member-b/pazzaStore";
+import { useBoard } from "./shared/BoardProvider";
 // Date labels depend on the browser timezone. Avoid hydration mismatches.
 const PostListSidebar = dynamic(() => import("./PostListSidebar"), {
   ssr: false,
@@ -44,46 +45,83 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   );
   const { currentUser } = useAccountContext();
   const posts = usePazzaPostsStore((state) => state.posts);
+  const loadPosts = usePazzaPostsStore((state) => state.loadPosts);
+  const postsLoading = usePazzaPostsStore((state) => state.loading);
+  const postsError = usePazzaPostsStore((state) => state.error);
   const addPost = usePazzaPostsStore((state) => state.addPost);
   const openPost = usePazzaPostsStore((state) => state.openPost);
   const updatePost = usePazzaPostsStore((state) => state.updatePost);
   const deletePost = usePazzaPostsStore((state) => state.deletePost);
-  const sharedFolders = usePazzaStore((state) => state.folders);
-  const sharedAnswers = usePazzaStore((state) => state.answers);
-  const sharedDiscussions = usePazzaStore((state) => state.discussions);
-  const sharedReplies = usePazzaStore((state) => state.replies);
+  const { board, refresh: refreshRelated } = useBoard();
+  const sharedFolders = board.folders;
+  const sharedAnswers = board.answers;
+  const sharedDiscussions = board.discussions;
+  const sharedReplies = board.replies;
   const [screen, setScreen] = useState<Screen>("glance");
+  const openingPost = useRef<string | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [newPostFolderIds, setNewPostFolderIds] = useState<string[]>([]);
   const [serverUsers, setServerUsers] = useState<PazzaUser[]>([]);
   const [usersError, setUsersError] = useState("");
-  const ensureCourseFolders = usePazzaStore((state) => state.ensureCourseFolders);
-
   useEffect(() => {
-    ensureCourseFolders(cid);
-  }, [cid, ensureCourseFolders]);
+    void loadPosts(cid);
+  }, [cid, currentUser?._id, loadPosts]);
 
   useEffect(() => {
     let active = true;
     setServerUsers([]);
     setUsersError("");
     if (currentUser) {
-      void coursesClient.findUsersForCourse(cid).then((users) => {
-        if (active) {
-          setServerUsers(users.map((user) => ({
-            _id: user._id,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            role: user.role as PazzaUser["role"],
-          })));
-        }
-      }).catch(() => {
-        if (active) setUsersError("Unable to load enrolled users.");
-      });
+      void coursesClient
+        .findUsersForCourse(cid)
+        .then((users) => {
+          if (active) {
+            setServerUsers(
+              users.map((user) => ({
+                _id: user._id,
+                firstName: user.firstName,
+                lastName: user.lastName,
+                role: user.role as PazzaUser["role"],
+              })),
+            );
+          }
+        })
+        .catch(() => {
+          if (active) setUsersError("Unable to load enrolled users.");
+        });
     }
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [cid, currentUser]);
+
+  // A reload may remove the selected post (e.g., after signing out or switching
+  // to an account that cannot see a restricted post). Do not show stale details.
+  useEffect(() => {
+    if (postsLoading || !selectedPostId) return;
+    if (
+      posts.some(
+        (post) =>
+          post._id === selectedPostId &&
+          canViewPost(
+            post,
+            currentUser
+              ? {
+                  _id: currentUser._id,
+                  firstName: currentUser.firstName,
+                  lastName: currentUser.lastName,
+                  role: currentUser.role as PazzaUser["role"],
+                }
+              : null,
+            cid,
+          ),
+      )
+    )
+      return;
+    setSelectedPostId(null);
+    setScreen("glance");
+  }, [posts, postsLoading, selectedPostId, cid, currentUser]);
 
   if (!course) return <p>Course not found.</p>;
 
@@ -100,9 +138,11 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   const folders = sharedFolders.filter((folder) => folder.courseId === cid);
   // Use enrolled users from MongoDB when signed in. For the existing
   // signed-out preview, retain only the original course fixtures.
-  const guestIds = new Set(enrollmentsJson
-    .filter((entry) => entry.course === cid)
-    .map((entry) => entry.user));
+  const guestIds = new Set(
+    enrollmentsJson
+      .filter((entry) => entry.course === cid)
+      .map((entry) => entry.user),
+  );
   const guestUsers: PazzaUser[] = usersJson
     .filter((user) => guestIds.has(user._id))
     .map((user) => ({
@@ -128,8 +168,7 @@ function CoursePazzaShell({ cid }: { cid: string }) {
     course: pazzaCourse,
     posts: authorizedPosts,
     answers: courseAnswers,
-    enrolledStudentCount: courseUsers.filter((user) => user.role === "STUDENT")
-      .length,
+    enrolledStudentCount: board.enrolledStudentCount,
     currentUser: pazzaUser,
   };
   const selectedPost = authorizedPosts.find(
@@ -205,11 +244,22 @@ function CoursePazzaShell({ cid }: { cid: string }) {
           users={courseUsers}
           selectedPostId={screen === "post" ? selectedPostId : null}
           onSelectPost={(postId) => {
-            // Clicking the already-open post does not represent another opening.
-            if (screen === "post" && selectedPostId === postId) return;
-            if (!openPost(postId, cid, pazzaUser)) return;
-            setSelectedPostId(postId);
-            setScreen("post");
+            // Count only deliberate openings, never component rerenders.
+            if (
+              (screen === "post" && selectedPostId === postId) ||
+              openingPost.current
+            )
+              return;
+            openingPost.current = postId;
+            void (async () => {
+              try {
+                if (!(await openPost(postId, cid, pazzaUser))) return;
+                setSelectedPostId(postId);
+                setScreen("post");
+              } finally {
+                openingPost.current = null;
+              }
+            })();
           }}
           onNewPost={() => {
             setNewPostFolderIds([]);
@@ -217,8 +267,33 @@ function CoursePazzaShell({ cid }: { cid: string }) {
           }}
         />
         <main className="min-w-0 flex-1 p-5">
-          {usersError && <p role="alert" className="mb-3 text-sm text-red-700">{usersError}</p>}
-          {screen === "glance" && <ClassAtAGlance {...glanceData} />}
+          {usersError && (
+            <p role="alert" className="mb-3 text-sm text-red-700">
+              {usersError}
+            </p>
+          )}
+          {postsError && (
+            <p role="alert" className="mb-3 text-sm text-red-700">
+              {postsError}
+            </p>
+          )}
+          {postsLoading && (
+            <p role="status" className="mb-3 text-sm text-gray-600">
+              Loading posts...
+            </p>
+          )}
+          {postsError && !postsLoading && (
+            <button
+              type="button"
+              onClick={() => void loadPosts(cid)}
+              className="mb-3 rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-50"
+            >
+              Retry loading posts
+            </button>
+          )}
+          {screen === "glance" && !postsLoading && !postsError && (
+            <ClassAtAGlance {...glanceData} />
+          )}
           {(screen === "new" || editingPost) && (
             <NewPostForm
               key={editingPost?._id ?? `new-${cid}`}
@@ -227,19 +302,25 @@ function CoursePazzaShell({ cid }: { cid: string }) {
               users={courseUsers}
               courseId={cid}
               currentUser={pazzaUser}
-              onUpdatePost={(post: PazzaPost) => {
-                if (!updatePost(post, pazzaUser)) return;
+              onUpdatePost={async (post: PazzaPost) => {
+                if (!(await updatePost(post, pazzaUser))) return false;
+                await refreshRelated();
                 setSelectedFolderId(null);
                 setSelectedPostId(post._id);
                 setScreen("post");
+                return true;
               }}
-              onCreatePost={(post: PazzaPost) => {
-                addPost(post);
-                // The newly published post is immediately opened in PostView.
-                openPost(post._id, cid, pazzaUser);
+              onCreatePost={async (draft: PostDraft) => {
+                const created = await addPost(cid, draft);
+                if (!created) return false;
+                await refreshRelated();
+                // Creation succeeded; show the real server record even if /open fails.
+                // The server, not the client form, assigns the post ID and metadata.
+                await openPost(created._id, cid, pazzaUser);
                 setSelectedFolderId(null);
-                setSelectedPostId(post._id);
+                setSelectedPostId(created._id);
                 setScreen("post");
+                return true;
               }}
               selectedFolderIds={newPostFolderIds}
               onChange={setNewPostFolderIds}
@@ -270,13 +351,14 @@ function CoursePazzaShell({ cid }: { cid: string }) {
                     !window.confirm("Delete this post? This cannot be undone.")
                   )
                     return;
-                  if (!deletePost(selectedPost._id, pazzaUser)) return;
-                  // Delete only records belonging to this successfully deleted post.
-                  usePazzaStore
-                    .getState()
-                    .removePostData(cid, selectedPost._id);
-                  setNewPostFolderIds([]);
-                  showGlance();
+                  void (async () => {
+                    if (!(await deletePost(selectedPost._id, pazzaUser)))
+                      return;
+                    // The server deleted related answers, discussions, and replies.
+                    await refreshRelated();
+                    setNewPostFolderIds([]);
+                    showGlance();
+                  })();
                 }}
                 answersProps={answersProps}
                 discussionsProps={discussionsProps}
