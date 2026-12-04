@@ -17,9 +17,20 @@ async function main() {
   try {
     const uri = mongo.getUri("pazza_test");
     if (process.argv.includes("--check-database")) {
-      const check = spawnSync(process.execPath, ["--import", "tsx", "--test", "Kambaz/Pazza/cleanup.integration.test.ts"], {
-        cwd: serverDir, stdio: "inherit", env: { ...process.env, PAZZA_TEST_DB: uri },
-      });
+      const check = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--test",
+          "Kambaz/Pazza/cleanup.integration.test.ts",
+        ],
+        {
+          cwd: serverDir,
+          stdio: "inherit",
+          env: { ...process.env, PAZZA_TEST_DB: uri },
+        },
+      );
       if (check.error) throw check.error;
       process.exitCode = check.status ?? 1;
       return;
@@ -72,6 +83,16 @@ async function main() {
     });
     for (const signal of ["SIGINT", "SIGTERM"])
       process.once(signal, () => api.kill());
+    // Optional control directory for a local, isolated browser test run.
+    if (process.env.PAZZA_QA_DIR) {
+      const fs = require("node:fs");
+      const directory = process.env.PAZZA_QA_DIR;
+      fs.writeFileSync(path.join(directory, "qa-uri.txt"), uri);
+      const timer = setInterval(() => {
+        if (fs.existsSync(path.join(directory, "stop"))) api.kill();
+      }, 500);
+      api.once("exit", () => clearInterval(timer));
+    }
     console.log("Serving isolated test data on http://localhost:4048");
     process.exitCode = await new Promise((resolve, reject) => {
       api.once("error", reject);

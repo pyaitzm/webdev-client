@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import RecordActions from "./RecordActions";
+
+import { useState } from "react";
 import type { FollowUpDiscussionsProps } from "../shared/componentContracts";
 import type { PazzaDiscussion, PazzaReply, PazzaUser } from "../shared/types";
 import { useBoard } from "../shared/BoardProvider";
@@ -39,20 +41,6 @@ export default function FollowUpDiscussions({
   );
   const [editingReplyId, setEditingReplyId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
-
-  // A's PostView can switch posts while keeping this child mounted.
-  useEffect(() => {
-    setNewDiscussion("");
-    setReplyDraft("");
-    setReplyTarget(null);
-    setEditingDiscussionId(null);
-    setEditingReplyId(null);
-  }, [course._id, post._id, currentUser?._id]);
-
-  // Do not leave a reply composer visible after a user signs out.
-  useEffect(() => {
-    if (!currentUser) setReplyTarget(null);
-  }, [currentUser]);
 
   const changed = () => onDiscussionsChanged?.();
   const allowed = (authorId: string) =>
@@ -140,6 +128,7 @@ export default function FollowUpDiscussions({
           <div className="mt-2">
             <textarea
               aria-label="Edit reply"
+              placeholder="Edit your reply"
               className="min-h-20 w-full rounded border border-slate-300 p-2"
               value={editingDraft}
               onChange={(event) => setEditingDraft(event.target.value)}
@@ -196,26 +185,16 @@ export default function FollowUpDiscussions({
         ) : null}
         {allowed(reply.authorId) && editingReplyId !== reply._id ? (
           <>
-            <button
-              type="button"
-              className="ms-3 mt-1 text-sm text-red-700 underline"
-              onClick={() => {
+            <RecordActions
+              onEdit={() => {
                 setEditingReplyId(reply._id);
                 setEditingDraft(reply.content);
               }}
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              className="ms-3 mt-1 text-sm text-red-700 underline"
-              onClick={async () => {
+              onDelete={async () => {
                 if (!(await mutate("replies", "delete", reply._id))) return;
                 changed();
               }}
-            >
-              Delete
-            </button>
+            />
           </>
         ) : null}
         {renderReplies(discussionId, reply._id, depth + 1)}
@@ -262,6 +241,7 @@ export default function FollowUpDiscussions({
                 <div className="mt-2">
                   <textarea
                     aria-label="Edit follow-up discussion"
+                    placeholder="Edit your discussion"
                     className="min-h-20 w-full rounded border border-slate-300 p-2"
                     value={editingDraft}
                     onChange={(event) => setEditingDraft(event.target.value)}
@@ -323,16 +303,23 @@ export default function FollowUpDiscussions({
                 {allowed(discussion.authorId) &&
                 editingDiscussionId !== discussion._id ? (
                   <>
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() => {
+                    <RecordActions
+                      onEdit={() => {
                         setEditingDiscussionId(discussion._id);
                         setEditingDraft(discussion.content);
                       }}
-                    >
-                      Edit
-                    </button>
+                      onDelete={async () => {
+                        if (
+                          !(await setDiscussionItems(
+                            discussionItems.filter(
+                              (item) => item._id !== discussion._id,
+                            ),
+                          ))
+                        )
+                          return;
+                        changed();
+                      }}
+                    />
                     <button
                       type="button"
                       className="underline"
@@ -358,23 +345,6 @@ export default function FollowUpDiscussions({
                         ? "Mark unresolved"
                         : "Mark resolved"}
                     </button>
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={async () => {
-                        if (
-                          !(await setDiscussionItems(
-                            discussionItems.filter(
-                              (item) => item._id !== discussion._id,
-                            ),
-                          ))
-                        )
-                          return;
-                        changed();
-                      }}
-                    >
-                      Delete
-                    </button>
                   </>
                 ) : null}
               </div>
@@ -393,6 +363,7 @@ export default function FollowUpDiscussions({
           </label>
           <textarea
             id="wd-new-discussion"
+            placeholder="Start a follow-up discussion"
             className="mt-1 min-h-20 w-full rounded border border-slate-300 p-2"
             value={newDiscussion}
             onChange={(event) => setNewDiscussion(event.target.value)}
@@ -414,6 +385,7 @@ export default function FollowUpDiscussions({
           </label>
           <textarea
             id="wd-new-reply"
+            placeholder="Write a reply"
             className="mt-1 min-h-20 w-full rounded border border-slate-300 p-2"
             value={replyDraft}
             onChange={(event) => setReplyDraft(event.target.value)}

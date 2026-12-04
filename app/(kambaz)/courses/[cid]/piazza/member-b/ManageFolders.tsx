@@ -134,6 +134,7 @@ export default function ManageFolders({
               <>
                 <input
                   aria-label="Edit folder name"
+                  placeholder="Folder name"
                   className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1"
                   value={editValue}
                   onChange={(event) => setEditValue(event.target.value)}

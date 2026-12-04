@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import RecordActions from "./RecordActions";
+
+import { useMemo, useState } from "react";
 import type { AnswersProps } from "../shared/componentContracts";
 import type { AnswerKind, PazzaAnswer, PazzaUser } from "../shared/types";
 import AnswerRichTextEditor, { isRichTextBlank } from "./AnswerRichTextEditor";
@@ -19,17 +21,12 @@ type Props = AnswersProps & { users?: PazzaUser[] };
 
 /** Render sanitized rich text after hydration; never insert raw answer HTML. */
 function SafeAnswerContent({ content }: { content: string }) {
-  const [rendered, setRendered] = useState({ source: "", html: "" });
-  useEffect(() => {
-    setRendered({ source: content, html: sanitizePostDetails(content) });
-  }, [content]);
-  return rendered.source === content ? (
+  const html = useMemo(() => sanitizePostDetails(content), [content]);
+  return (
     <div
       className="mt-1 max-w-none text-slate-700"
-      dangerouslySetInnerHTML={{ __html: rendered.html }}
+      dangerouslySetInnerHTML={{ __html: html }}
     />
-  ) : (
-    <div className="mt-1 text-slate-700">Loading formatted answer…</div>
   );
 }
 
@@ -45,12 +42,6 @@ export default function AnswersSection({
   const [draft, setDraft] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
-
-  // A selected post can change without this component being remounted.
-  useEffect(() => {
-    setDraft("");
-    setEditingId(null);
-  }, [course._id, post._id, currentUser?._id]);
 
   const grouped = useMemo(
     () => ({
@@ -166,25 +157,15 @@ export default function AnswersSection({
               )}
               {canManage(answer) && editingId !== answer._id ? (
                 <div className="mt-2 flex gap-3 text-sm">
-                  <button
-                    type="button"
-                    className="text-red-700 underline"
-                    onClick={() => {
+                  <RecordActions
+                    onEdit={() => {
                       setEditingId(answer._id);
                       setEditingContent(answer.content);
                     }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="text-red-700 underline"
-                    onClick={() =>
+                    onDelete={() =>
                       saveItems(items.filter((item) => item._id !== answer._id))
                     }
-                  >
-                    Delete
-                  </button>
+                  />
                 </div>
               ) : null}
             </li>

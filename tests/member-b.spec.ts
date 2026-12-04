@@ -30,13 +30,20 @@ async function signIn(page: Page, id: string) {
   }
 }
 
-async function openCourse(page: Page, cid = "RS101") {
+async function openCourse(page: Page, cid = "RS101", returning = false) {
   if (!page.url().endsWith("/dashboard"))
     await page.locator("#wd-dashboard-link").click();
   await page
     .locator(`a.wd-dashboard-course-link[href="/courses/${cid}/home"]`)
     .click();
   await page.locator("#wd-course-piazza-link").click();
+  if (returning) {
+    await expect(button(page, question)).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await button(page, "Q&A").click();
+  }
   await expect(
     page.getByRole("heading", { name: "Class at a Glance" }),
   ).toBeVisible();
@@ -107,6 +114,7 @@ for (const [id, kind, author] of [
       const revised = section
         .locator("li")
         .filter({ hasText: "Revised answer" });
+      await button(revised, "Actions").first().click();
       await button(revised, "Delete").click();
       await expect(revised).toHaveCount(0);
       await button(page, "Q&A").click();
@@ -161,10 +169,12 @@ test("discussions and nested replies support CRUD, cancellation, reopening and c
     .locator("..");
   await expect(edited.getByText("Grandchild reply")).toBeVisible();
   await button(edited, "Reply").first().click();
+  await button(edited, "Actions").first().click();
   await button(edited, "Delete").first().click();
   await expect(page.locator("#wd-new-reply")).toHaveCount(0);
   await expect(thread.getByText("Grandchild reply")).toHaveCount(0);
   await expect(thread.getByText("Root reply")).toBeVisible();
+  await button(thread, "Actions").first().click();
   await button(thread, "Delete").first().click();
   await expect(thread).toHaveCount(0);
   await expect(panel.getByText("Let's compare our diagrams.")).toBeVisible();
@@ -207,6 +217,7 @@ test("a second student cannot modify another student's records, and faculty can 
       .locator("..");
     if (id === "234") {
       await expect(button(row, "Edit")).toHaveCount(0);
+      await expect(button(row, "Actions")).toHaveCount(0);
       await expect(button(row, "Delete")).toHaveCount(0);
       await expect(
         reply.locator(":scope > button").filter({ hasText: "Edit" }),
@@ -216,8 +227,10 @@ test("a second student cannot modify another student's records, and faculty can 
       ).toHaveCount(0);
     } else {
       await expect(button(row, "Edit")).toBeVisible();
+      await button(row, "Actions").first().click();
       await button(row, "Delete").click();
       await expect(row).toHaveCount(0);
+      await button(reply, "Actions").first().click();
       await expect(button(reply, "Delete").first()).toBeVisible();
       await page.getByRole("link", { name: "Manage Class" }).click();
       await expect(page).toHaveURL(manageURL);
@@ -344,7 +357,7 @@ test("folder management, shared filter and post form, and three-course isolation
     await expect(list.getByRole("checkbox")).toHaveCount(11);
     await expect(folderRow("hw1")).toBeVisible();
   }
-  await openCourse(page);
+  await openCourse(page, "RS101", true);
   await manage.click();
   for (const name of ["Renamed folder", "Second folder"])
     await folderRow(name).getByRole("checkbox").check();
@@ -426,7 +439,7 @@ test("private question survives reload, reaches its recipient, and deletes its d
   const title = "Private exam review " + Date.now();
   await page.locator("#pazza-post-summary").fill(title);
   await page.locator(".ql-editor").fill("Could you review my solution?");
-  await button(page, "Post Question").click();
+  await button(page, "Post My Question").click();
   const selected = page.getByRole("article", { name: "Selected post" });
   await expect(selected.getByRole("heading", { name: title })).toBeVisible();
   await selected
@@ -462,7 +475,11 @@ test("private question survives reload, reaches its recipient, and deletes its d
     await expect(
       guest.getByText("A private follow-up", { exact: true }),
     ).toBeVisible();
-    await guest.getByRole("button", { name: /Actions/ }).click();
+    await guest
+      .locator("article header")
+      .first()
+      .getByRole("button", { name: /Actions/ })
+      .click();
     guest.once("dialog", (dialog) => dialog.accept());
     await guest.getByRole("menuitem", { name: "Delete" }).click();
     await expect(

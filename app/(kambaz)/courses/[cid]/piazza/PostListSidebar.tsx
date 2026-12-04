@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { readPreference, savePreference } from "./shared/preferences";
+import { useEffect, useState } from "react";
 import type { PazzaPost, PazzaUser } from "./shared/types";
 import { normalizeSummary } from "./shared/normalizeSummary";
 
 type PostListSidebarProps = {
+  preferenceKey: string | null;
   posts: PazzaPost[];
   users: PazzaUser[];
   selectedPostId: string | null;
@@ -44,15 +46,27 @@ function plainText(html: string): string {
 }
 
 export default function PostListSidebar({
+  preferenceKey,
   posts,
   users,
   selectedPostId,
   onSelectPost,
   onNewPost,
 }: PostListSidebarProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [initial] = useState(() =>
+    readPreference<{ collapsed?: boolean; groups?: string[] }>(
+      preferenceKey,
+      {},
+    ),
+  );
+  const [collapsed, setCollapsed] = useState(initial.collapsed === true);
   const [query, setQuery] = useState("");
-  const [closedGroups, setClosedGroups] = useState<string[]>([]);
+  const [closedGroups, setClosedGroups] = useState<string[]>(
+    Array.isArray(initial.groups) ? initial.groups : [],
+  );
+  useEffect(() => {
+    savePreference(preferenceKey, { collapsed, groups: closedGroups });
+  }, [preferenceKey, collapsed, closedGroups]);
   const now = new Date();
   const sorted = [...posts]
     .filter((post) =>
@@ -86,14 +100,18 @@ export default function PostListSidebar({
           onClick={() => setCollapsed((value) => !value)}
           className="rounded border border-gray-300 px-2 py-1 text-sm hover:bg-gray-100"
         >
-          {collapsed ? "→" : "←"}
+          {collapsed ? "▶" : "◀"}
         </button>
       </div>
       {!collapsed && (
         <div className="p-3">
           <button
             type="button"
-            onClick={onNewPost}
+            onClick={() => {
+              setQuery("");
+              setClosedGroups([]);
+              onNewPost();
+            }}
             className="mb-3 w-full rounded bg-blue-800 px-3 py-2 text-sm font-medium text-white hover:bg-blue-900"
           >
             New Post
@@ -142,7 +160,9 @@ export default function PostListSidebar({
                     (user) => user._id === post.authorId,
                   );
                   const authorRole =
-                    author?.role === "FACULTY" || author?.role === "ADMIN"
+                    author?.role === "FACULTY" ||
+                    author?.role === "TA" ||
+                    author?.role === "ADMIN"
                       ? "Instructor"
                       : "Student";
                   const preview = plainText(post.details);

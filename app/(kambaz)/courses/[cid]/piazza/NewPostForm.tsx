@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { FolderSelectionProps } from "./shared/componentContracts";
 import type {
@@ -27,6 +28,7 @@ const inputClass =
 
 export default function NewPostForm({
   folders,
+  courseId,
   selectedFolderIds,
   onChange,
   users,
@@ -221,6 +223,15 @@ export default function NewPostForm({
 
       <fieldset>
         <legend className="mb-2 font-semibold">Select Folders</legend>
+        {currentUser &&
+          ["FACULTY", "TA", "ADMIN"].includes(currentUser.role) && (
+            <Link
+              className="mb-2 inline-block text-sm text-blue-800 underline"
+              href={`/courses/${courseId}/piazza/manage/folders`}
+            >
+              Manage and reorder folders
+            </Link>
+          )}
         <div className="grid grid-cols-2 gap-2 rounded border border-gray-200 p-3 sm:grid-cols-3">
           {folders.map((folder) => (
             <label key={folder._id} className="flex items-center gap-2 text-sm">
@@ -307,7 +318,7 @@ export default function NewPostForm({
             ? "Saving..."
             : initialPost
               ? "Save Changes"
-              : `Post ${type === "QUESTION" ? "Question" : "Note"}`}
+              : `Post My ${type === "QUESTION" ? "Question" : "Note"}`}
         </button>
         <button
           type="button"

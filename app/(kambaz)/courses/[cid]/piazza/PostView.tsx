@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import type {
   AnswersProps,
   FollowUpDiscussionsProps,
@@ -34,18 +34,10 @@ export default function PostView({
 }: PostViewProps) {
   const { post, currentUser } = answersProps;
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [formattedDetails, setFormattedDetails] = useState({
-    source: "",
-    html: "",
-  });
-
-  useEffect(() => {
-    setFormattedDetails({
-      source: post.details,
-      html: sanitizePostDetails(post.details),
-    });
-  }, [post.details]);
-
+  const formattedDetails = useMemo(
+    () => sanitizePostDetails(post.details),
+    [post.details],
+  );
   const author = users.find((user) => user._id === post.authorId);
   const isInstructor =
     currentUser?.role === "FACULTY" ||
@@ -153,16 +145,10 @@ export default function PostView({
         aria-label="Post details"
         className="break-words text-sm text-gray-800"
       >
-        {formattedDetails.source === post.details ? (
-          <div
-            className="space-y-2"
-            dangerouslySetInnerHTML={{ __html: formattedDetails.html }}
-          />
-        ) : (
-          <p className="whitespace-pre-wrap">
-            {normalizeSummary(post.details.replace(/<[^>]*>/g, " "))}
-          </p>
-        )}
+        <div
+          className="space-y-2"
+          dangerouslySetInnerHTML={{ __html: formattedDetails }}
+        />
       </section>
       {post.type === "QUESTION" && (
         <section aria-label="Answers" className="border-t border-gray-200 pt-5">

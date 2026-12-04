@@ -18,6 +18,11 @@ import type {
   FollowUpDiscussionsProps,
 } from "./shared/componentContracts";
 import PazzaNavigationBar from "./PazzaNavigationBar";
+import {
+  readPreference,
+  savePreference,
+  selectionKey,
+} from "./shared/preferences";
 import FolderFilters from "./FolderFilters";
 import { useBoard } from "./shared/BoardProvider";
 // Date labels depend on the browser timezone. Avoid hydration mismatches.
@@ -27,9 +32,6 @@ const PostListSidebar = dynamic(() => import("./PostListSidebar"), {
 import NewPostForm from "./NewPostForm";
 import PostView from "./PostView";
 import ClassAtAGlance from "./ClassAtAGlance";
-import * as coursesClient from "../../client";
-import usersJson from "../../../database/users.json";
-import enrollmentsJson from "../../../database/enrollments.json";
 
 type Screen = "glance" | "new" | "post" | "edit";
 
@@ -57,71 +59,48 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   const sharedAnswers = board.answers;
   const sharedDiscussions = board.discussions;
   const sharedReplies = board.replies;
-  const [screen, setScreen] = useState<Screen>("glance");
+  const prefKey = selectionKey(cid, currentUser?._id);
+  // BoardProvider mounts the shell after obtaining a fresh, scoped server snapshot.
+  const [initial] = useState(() => {
+    const saved = readPreference<{ folder?: string; post?: string }>(
+      prefKey,
+      {},
+    );
+    const folder = sharedFolders.find(
+      (f) => f.courseId === cid && f._id === saved.folder,
+    );
+    const post = board.posts.find(
+      (item) =>
+        item.courseId === cid &&
+        item._id === saved.post &&
+        (!folder || item.folderIds.includes(folder._id)),
+    );
+    return { folder: folder?._id ?? null, post: post?._id ?? null };
+  });
+  const [screen, setScreen] = useState<Screen>(
+    initial.post ? "post" : "glance",
+  );
   const openingPost = useRef<string | null>(null);
-  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-  const [newPostFolderIds, setNewPostFolderIds] = useState<string[]>([]);
-  const [serverUsers, setServerUsers] = useState<PazzaUser[]>([]);
-  const [usersError, setUsersError] = useState("");
+  const [selectedPostId, setSelectedPostId] = useState(initial.post);
+  const [selectedFolderId, setSelectedFolderId] = useState(initial.folder);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    void loadPosts(cid);
-  }, [cid, currentUser?._id, loadPosts]);
-
+    if (screen === "glance" || screen === "post")
+      savePreference(prefKey, {
+        folder: selectedFolderId,
+        post: selectedPostId,
+      });
+  }, [prefKey, screen, selectedFolderId, selectedPostId]);
+  const [newPostFolderIds, setNewPostFolderIds] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
-    setServerUsers([]);
-    setUsersError("");
-    if (currentUser) {
-      void coursesClient
-        .findUsersForCourse(cid)
-        .then((users) => {
-          if (active) {
-            setServerUsers(
-              users.map((user) => ({
-                _id: user._id,
-                firstName: user.firstName,
-                lastName: user.lastName,
-                role: user.role as PazzaUser["role"],
-              })),
-            );
-          }
-        })
-        .catch(() => {
-          if (active) setUsersError("Unable to load enrolled users.");
-        });
-    }
+    void loadPosts(cid).then(() => {
+      if (active) setLoaded(true);
+    });
     return () => {
       active = false;
     };
-  }, [cid, currentUser]);
-
-  // A reload may remove the selected post (e.g., after signing out or switching
-  // to an account that cannot see a restricted post). Do not show stale details.
-  useEffect(() => {
-    if (postsLoading || !selectedPostId) return;
-    if (
-      posts.some(
-        (post) =>
-          post._id === selectedPostId &&
-          canViewPost(
-            post,
-            currentUser
-              ? {
-                  _id: currentUser._id,
-                  firstName: currentUser.firstName,
-                  lastName: currentUser.lastName,
-                  role: currentUser.role as PazzaUser["role"],
-                }
-              : null,
-            cid,
-          ),
-      )
-    )
-      return;
-    setSelectedPostId(null);
-    setScreen("glance");
-  }, [posts, postsLoading, selectedPostId, cid, currentUser]);
+  }, [cid, currentUser?._id, loadPosts]);
 
   if (!course) return <p>Course not found.</p>;
 
@@ -136,22 +115,8 @@ function CoursePazzaShell({ cid }: { cid: string }) {
     : null;
   const pazzaCourse = { _id: course._id, name: course.name };
   const folders = sharedFolders.filter((folder) => folder.courseId === cid);
-  // Use enrolled users from MongoDB when signed in. For the existing
-  // signed-out preview, retain only the original course fixtures.
-  const guestIds = new Set(
-    enrollmentsJson
-      .filter((entry) => entry.course === cid)
-      .map((entry) => entry.user),
-  );
-  const guestUsers: PazzaUser[] = usersJson
-    .filter((user) => guestIds.has(user._id))
-    .map((user) => ({
-      _id: user._id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      role: user.role as PazzaUser["role"],
-    }));
-  const courseUsers = currentUser ? serverUsers : guestUsers;
+  // The board already supplies the roster scoped to this account and course.
+  const courseUsers = board.users;
   const authorizedPosts = posts.filter((post) =>
     canViewPost(post, pazzaUser, cid),
   );
@@ -172,7 +137,7 @@ function CoursePazzaShell({ cid }: { cid: string }) {
     currentUser: pazzaUser,
   };
   const selectedPost = authorizedPosts.find(
-    (post) => post._id === selectedPostId,
+    (post) => loaded && post._id === selectedPostId,
   );
   const editingPost =
     screen === "edit" && selectedPost && canModifyPost(selectedPost, pazzaUser)
@@ -240,6 +205,7 @@ function CoursePazzaShell({ cid }: { cid: string }) {
       <div className="flex min-h-[460px] flex-col md:flex-row">
         <PostListSidebar
           key={cid}
+          preferenceKey={prefKey ? prefKey + ":sidebar" : null}
           posts={visiblePosts}
           users={courseUsers}
           selectedPostId={screen === "post" ? selectedPostId : null}
@@ -267,11 +233,6 @@ function CoursePazzaShell({ cid }: { cid: string }) {
           }}
         />
         <main className="min-w-0 flex-1 p-5">
-          {usersError && (
-            <p role="alert" className="mb-3 text-sm text-red-700">
-              {usersError}
-            </p>
-          )}
           {postsError && (
             <p role="alert" className="mb-3 text-sm text-red-700">
               {postsError}
@@ -291,9 +252,10 @@ function CoursePazzaShell({ cid }: { cid: string }) {
               Retry loading posts
             </button>
           )}
-          {screen === "glance" && !postsLoading && !postsError && (
-            <ClassAtAGlance {...glanceData} />
-          )}
+          {(screen === "glance" ||
+            (screen === "post" && loaded && !selectedPost)) &&
+            !postsLoading &&
+            !postsError && <ClassAtAGlance {...glanceData} />}
           {(screen === "new" || editingPost) && (
             <NewPostForm
               key={editingPost?._id ?? `new-${cid}`}

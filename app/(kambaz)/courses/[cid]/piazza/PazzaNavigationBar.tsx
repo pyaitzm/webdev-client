@@ -4,12 +4,14 @@ import Link from "next/link";
 import type { PazzaCourse, PazzaUser } from "./shared/types";
 
 type PazzaNavigationBarProps = {
+  managing?: boolean;
   course: PazzaCourse;
   currentUser: PazzaUser | null;
   onShowQuestions: () => void;
 };
 
 export default function PazzaNavigationBar({
+  managing = false,
   course,
   currentUser,
   onShowQuestions,
@@ -32,15 +34,16 @@ export default function PazzaNavigationBar({
       <button
         type="button"
         onClick={onShowQuestions}
-        className="rounded border-b-2 border-white px-2 py-1 font-semibold hover:bg-blue-800"
-        aria-current="page"
+        className={`rounded px-2 py-1 font-semibold hover:bg-blue-800 ${managing ? "" : "border-b-2 border-white"}`}
+        aria-current={managing ? undefined : "page"}
       >
         Q&amp;A
       </button>
       {isInstructor && (
         <Link
           href={`/courses/${course._id}/piazza/manage/folders`}
-          className="rounded px-2 py-1 !text-white no-underline hover:bg-blue-800 hover:!text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          aria-current={managing ? "page" : undefined}
+          className={`${managing ? "border-b-2 border-white font-semibold" : ""} rounded px-2 py-1 !text-white no-underline hover:bg-blue-800 hover:!text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
         >
           Manage Class
         </Link>
