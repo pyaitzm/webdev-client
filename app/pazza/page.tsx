@@ -8,7 +8,7 @@ export default function PazzaProject() {
         CS5610 Web Development · Section 02
       </p>
       <h1 className="my-4 text-4xl font-semibold">Kambaz Pazza</h1>
-      <p>Questions, Answers and Discussions in Kambaz</p>
+      <p>Questions, Answers, and Discussions in Kambaz</p>
       <p className="my-6">Pyait (Ryan) Myat & Minjing Liu</p>
       <Link
         href="/account/signin"
@@ -16,6 +16,24 @@ export default function PazzaProject() {
       >
         Open Kambaz
       </Link>
+      <br />
+      <br />
+      <a
+        href="https://github.com/pyaitzm/webdev-client/tree/pazza"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-block rounded bg-gray-700 px-4 py-2 text-white"
+      >
+        Open Frontend GitHub Repo
+      </a>{" "}
+      <a
+        href="https://github.com/pyaitzm/webdev-server/tree/pazza-api"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-block rounded bg-gray-700 px-4 py-2 text-white"
+      >
+        Open Backend GitHub Repo
+      </a>
     </main>
   );
 }

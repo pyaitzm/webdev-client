@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PazzaPost, PazzaUser } from "./shared/types";
 import { normalizeSummary } from "./shared/normalizeSummary";
 
 type PostListSidebarProps = {
+  storageKey: string;
   posts: PazzaPost[];
   users: PazzaUser[];
   selectedPostId: string | null;
@@ -45,6 +46,7 @@ function plainText(html: string): string {
 
 export default function PostListSidebar({
   posts,
+  storageKey,
   users,
   selectedPostId,
   onSelectPost,
@@ -53,6 +55,36 @@ export default function PostListSidebar({
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState("");
   const [closedGroups, setClosedGroups] = useState<string[]>([]);
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    setRestored(false);
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+      setCollapsed(saved?.collapsed === true);
+      setQuery(typeof saved?.query === "string" ? saved.query : "");
+      setClosedGroups(
+        Array.isArray(saved?.closedGroups)
+          ? saved.closedGroups.filter(
+              (label: unknown) => typeof label === "string",
+            )
+          : [],
+      );
+    } catch {
+      setCollapsed(false);
+      setQuery("");
+      setClosedGroups([]);
+    }
+    setRestored(true);
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!restored) return;
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ collapsed, query, closedGroups }),
+    );
+  }, [storageKey, restored, collapsed, query, closedGroups]);
   const now = new Date();
   const sorted = [...posts]
     .filter((post) =>

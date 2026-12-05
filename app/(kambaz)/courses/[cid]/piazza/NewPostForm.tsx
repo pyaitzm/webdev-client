@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import type { FolderSelectionProps } from "./shared/componentContracts";
 import type {
   PazzaPost,
@@ -31,6 +32,7 @@ export default function NewPostForm({
   onChange,
   users,
   currentUser,
+  courseId,
   onCreatePost,
   initialPost,
   onUpdatePost,
@@ -242,6 +244,16 @@ export default function NewPostForm({
         <p className="mt-1 text-xs text-gray-600">
           Select at least one folder when publishing.
         </p>
+        {(currentUser?.role === "FACULTY" ||
+          currentUser?.role === "TA" ||
+          currentUser?.role === "ADMIN") && (
+          <Link
+            href={`/courses/${courseId}/piazza/manage/folders`}
+            className="mt-2 inline-block text-sm text-blue-800 underline"
+          >
+            Manage and Reorder Folders
+          </Link>
+        )}
       </fieldset>
 
       <div>

@@ -7,12 +7,14 @@ type PazzaNavigationBarProps = {
   course: PazzaCourse;
   currentUser: PazzaUser | null;
   onShowQuestions: () => void;
+  activeTab?: "qa" | "manage";
 };
 
 export default function PazzaNavigationBar({
   course,
   currentUser,
   onShowQuestions,
+  activeTab = "qa",
 }: PazzaNavigationBarProps) {
   const isInstructor =
     currentUser?.role === "FACULTY" ||
@@ -32,15 +34,16 @@ export default function PazzaNavigationBar({
       <button
         type="button"
         onClick={onShowQuestions}
-        className="rounded border-b-2 border-white px-2 py-1 font-semibold hover:bg-blue-800"
-        aria-current="page"
+        className={`rounded px-2 py-1 font-semibold hover:bg-blue-800 ${activeTab === "qa" ? "border-b-2 border-white" : ""}`}
+        aria-current={activeTab === "qa" ? "page" : undefined}
       >
         Q&amp;A
       </button>
       {isInstructor && (
         <Link
           href={`/courses/${course._id}/piazza/manage/folders`}
-          className="rounded px-2 py-1 !text-white no-underline hover:bg-blue-800 hover:!text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className={`rounded px-2 py-1 !text-white no-underline hover:bg-blue-800 hover:!text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${activeTab === "manage" ? "border-b-2 border-white font-semibold" : ""}`}
+          aria-current={activeTab === "manage" ? "page" : undefined}
         >
           Manage Class
         </Link>

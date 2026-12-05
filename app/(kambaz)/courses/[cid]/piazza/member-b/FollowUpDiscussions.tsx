@@ -326,16 +326,6 @@ export default function FollowUpDiscussions({
                     <button
                       type="button"
                       className="underline"
-                      onClick={() => {
-                        setEditingDiscussionId(discussion._id);
-                        setEditingDraft(discussion.content);
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="underline"
                       onClick={async () => {
                         if (
                           !(await setDiscussionItems(
@@ -358,23 +348,40 @@ export default function FollowUpDiscussions({
                         ? "Mark unresolved"
                         : "Mark resolved"}
                     </button>
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={async () => {
-                        if (
-                          !(await setDiscussionItems(
-                            discussionItems.filter(
-                              (item) => item._id !== discussion._id,
-                            ),
-                          ))
-                        )
-                          return;
-                        changed();
-                      }}
-                    >
-                      Delete
-                    </button>
+                    <details className="relative">
+                      <summary className="cursor-pointer underline">
+                        Actions
+                      </summary>
+                      <div className="absolute left-0 z-20 min-w-24 rounded border border-slate-200 bg-white p-2 shadow">
+                        <button
+                          type="button"
+                          className="block underline"
+                          onClick={() => {
+                            setEditingDiscussionId(discussion._id);
+                            setEditingDraft(discussion.content);
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="mt-2 block underline"
+                          onClick={async () => {
+                            if (
+                              !(await setDiscussionItems(
+                                discussionItems.filter(
+                                  (item) => item._id !== discussion._id,
+                                ),
+                              ))
+                            )
+                              return;
+                            changed();
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </details>
                   </>
                 ) : null}
               </div>
@@ -393,6 +400,7 @@ export default function FollowUpDiscussions({
           </label>
           <textarea
             id="wd-new-discussion"
+            placeholder="Write a follow-up discussion"
             className="mt-1 min-h-20 w-full rounded border border-slate-300 p-2"
             value={newDiscussion}
             onChange={(event) => setNewDiscussion(event.target.value)}
@@ -414,6 +422,7 @@ export default function FollowUpDiscussions({
           </label>
           <textarea
             id="wd-new-reply"
+            placeholder="Write a reply"
             className="mt-1 min-h-20 w-full rounded border border-slate-300 p-2"
             value={replyDraft}
             onChange={(event) => setReplyDraft(event.target.value)}

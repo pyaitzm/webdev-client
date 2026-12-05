@@ -35,8 +35,11 @@ type Screen = "glance" | "new" | "post" | "edit";
 
 export default function PazzaShell() {
   const { cid } = useParams<{ cid: string }>();
-  // Remount course-specific UI state when navigating between courses.
-  return <CoursePazzaShell key={cid} cid={cid} />;
+  const { currentUser } = useAccountContext();
+  // Remount local UI selections when either the course or signed-in user changes.
+  return (
+    <CoursePazzaShell key={`${cid}:${currentUser?._id ?? "guest"}`} cid={cid} />
+  );
 }
 
 function CoursePazzaShell({ cid }: { cid: string }) {
@@ -58,6 +61,9 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   const sharedDiscussions = board.discussions;
   const sharedReplies = board.replies;
   const [screen, setScreen] = useState<Screen>("glance");
+  const [restored, setRestored] = useState(false);
+  const [postsLoaded, setPostsLoaded] = useState(false);
+  const selectionKey = `pazza-selection:${cid}:${currentUser?._id ?? "guest"}`;
   const openingPost = useRef<string | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
@@ -65,8 +71,46 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   const [serverUsers, setServerUsers] = useState<PazzaUser[]>([]);
   const [usersError, setUsersError] = useState("");
   useEffect(() => {
-    void loadPosts(cid);
+    let active = true;
+    setPostsLoaded(false);
+    void loadPosts(cid).then(() => {
+      if (active) setPostsLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [cid, currentUser?._id, loadPosts]);
+
+  // Preserve UI selections for this course and user, without mixing accounts.
+  useEffect(() => {
+    setRestored(false);
+    try {
+      const saved = JSON.parse(localStorage.getItem(selectionKey) ?? "null");
+      setSelectedFolderId(
+        typeof saved?.folderId === "string" ? saved.folderId : null,
+      );
+      setSelectedPostId(
+        typeof saved?.postId === "string" ? saved.postId : null,
+      );
+      setScreen(typeof saved?.postId === "string" ? "post" : "glance");
+    } catch {
+      setSelectedFolderId(null);
+      setSelectedPostId(null);
+      setScreen("glance");
+    }
+    setRestored(true);
+  }, [selectionKey]);
+
+  useEffect(() => {
+    if (!restored) return;
+    localStorage.setItem(
+      selectionKey,
+      JSON.stringify({
+        folderId: selectedFolderId,
+        postId: screen === "post" ? selectedPostId : null,
+      }),
+    );
+  }, [selectionKey, restored, selectedFolderId, selectedPostId, screen]);
 
   useEffect(() => {
     let active = true;
@@ -99,7 +143,14 @@ function CoursePazzaShell({ cid }: { cid: string }) {
   // A reload may remove the selected post (e.g., after signing out or switching
   // to an account that cannot see a restricted post). Do not show stale details.
   useEffect(() => {
-    if (postsLoading || !selectedPostId) return;
+    if (
+      !postsLoaded ||
+      postsLoading ||
+      postsError ||
+      !restored ||
+      !selectedPostId
+    )
+      return;
     if (
       posts.some(
         (post) =>
@@ -121,7 +172,16 @@ function CoursePazzaShell({ cid }: { cid: string }) {
       return;
     setSelectedPostId(null);
     setScreen("glance");
-  }, [posts, postsLoading, selectedPostId, cid, currentUser]);
+  }, [
+    posts,
+    postsLoaded,
+    postsLoading,
+    postsError,
+    restored,
+    selectedPostId,
+    cid,
+    currentUser,
+  ]);
 
   if (!course) return <p>Course not found.</p>;
 
@@ -239,7 +299,8 @@ function CoursePazzaShell({ cid }: { cid: string }) {
       </div>
       <div className="flex min-h-[460px] flex-col md:flex-row">
         <PostListSidebar
-          key={cid}
+          key={cid + ":" + (currentUser?._id ?? "guest")}
+          storageKey={`pazza-sidebar:${cid}:${currentUser?._id ?? "guest"}`}
           posts={visiblePosts}
           users={courseUsers}
           selectedPostId={screen === "post" ? selectedPostId : null}

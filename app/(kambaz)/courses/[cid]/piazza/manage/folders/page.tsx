@@ -1,8 +1,9 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useAccountContext } from "../../../../../account/AccountContext";
 import ManageClass from "../../member-b/ManageClass";
+import PazzaNavigationBar from "../../PazzaNavigationBar";
 import { useBoard } from "../../shared/BoardProvider";
 import type { PazzaUser } from "../../shared/types";
 
@@ -22,6 +23,7 @@ function toPazzaUser(
 /** Manage folders for the currently enrolled instructor. */
 export default function ManageFoldersPage() {
   const params = useParams();
+  const router = useRouter();
   const courseId = typeof params.cid === "string" ? params.cid : "";
   const { currentUser } = useAccountContext();
   const {
@@ -51,11 +53,21 @@ export default function ManageFoldersPage() {
   }
 
   return (
-    <ManageClass
-      key={courseId}
-      course={{ _id: course._id, name: course.name }}
-      currentUser={user}
-      folders={folders.filter((folder) => folder.courseId === courseId)}
-    />
+    <section className="min-w-0 border border-gray-200 bg-white">
+      <div className="sticky top-0 z-10">
+        <PazzaNavigationBar
+          course={{ _id: course._id, name: course.name }}
+          currentUser={user}
+          activeTab="manage"
+          onShowQuestions={() => router.push(`/courses/${courseId}/piazza`)}
+        />
+      </div>
+      <ManageClass
+        key={courseId}
+        course={{ _id: course._id, name: course.name }}
+        currentUser={user}
+        folders={folders.filter((folder) => folder.courseId === courseId)}
+      />
+    </section>
   );
 }

@@ -60,7 +60,9 @@ export default function AnswersSection({
     [items],
   );
 
-  const canSubmit = Boolean(currentUser && post.type === "QUESTION");
+  const canSubmit = Boolean(
+    currentUser && post.type === "QUESTION" && items.length === 0,
+  );
   const saveItems = async (next: PazzaAnswer[]) => {
     const saved = await saveRecords("answers", items, next);
     if (saved) onAnswersChanged?.();
@@ -68,7 +70,12 @@ export default function AnswersSection({
   };
 
   const addAnswer = async () => {
-    if (post.type !== "QUESTION" || isRichTextBlank(draft) || !currentUser)
+    if (
+      post.type !== "QUESTION" ||
+      items.length > 0 ||
+      isRichTextBlank(draft) ||
+      !currentUser
+    )
       return;
     const now = new Date().toISOString();
     if (
@@ -176,15 +183,34 @@ export default function AnswersSection({
                   >
                     Edit
                   </button>
-                  <button
-                    type="button"
-                    className="text-red-700 underline"
-                    onClick={() =>
-                      saveItems(items.filter((item) => item._id !== answer._id))
-                    }
-                  >
-                    Delete
-                  </button>
+                  <details className="relative">
+                    <summary className="cursor-pointer text-red-700 underline">
+                      Actions
+                    </summary>
+                    <div className="absolute left-0 z-20 min-w-24 rounded border border-slate-200 bg-white p-2 shadow">
+                      <button
+                        type="button"
+                        className="block text-red-700 underline"
+                        onClick={() => {
+                          setEditingId(answer._id);
+                          setEditingContent(answer.content);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="mt-2 block text-red-700 underline"
+                        onClick={() =>
+                          void saveItems(
+                            items.filter((item) => item._id !== answer._id),
+                          )
+                        }
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </details>
                 </div>
               ) : null}
             </li>
@@ -216,11 +242,11 @@ export default function AnswersSection({
             Post Answer
           </button>
         </section>
-      ) : (
+      ) : !currentUser ? (
         <p className="rounded bg-slate-100 p-3 text-sm text-slate-600">
-          Sign in and open a question post to submit an answer.
+          Sign in to submit an answer.
         </p>
-      )}
+      ) : null}
     </div>
   );
 }
